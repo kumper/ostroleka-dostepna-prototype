@@ -3,11 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Ostrołęka Dostępna</title>
-  <meta name="description" content="Ostrołęka Dostępna — mapa dostępności dla osób z niepełnosprawnościami i seniorów." />
+  <title>Ostrołęka Dostępna — Mapa dostępności</title>
+  <meta name="description" content="Ostrołęka Dostępna — interaktywna mapa dostępności dla osób z niepełnosprawnościami i seniorów." />
   <meta name="theme-color" content="#0f4c81" />
 
-  <!-- Leaflet CSS (OpenStreetMap) -->
   <link
     rel="stylesheet"
     href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -16,84 +15,46 @@
   />
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
-<body>
+<body class="page-map">
   <a href="#main-content" class="skip-link">Przejdź do głównej treści</a>
 
-  <!-- Discreet Floating Top-Right Controls (Role icons + compact WCAG controls) -->
-  <div class="floating-top-right" role="region" aria-label="Narzędzia i przełącznik trybu">
-    <nav class="floating-pill role-mini-nav" aria-label="Przełącznik aplikacji">
-      <button
-        type="button"
-        class="mini-icon-btn role-btn active"
-        data-role="public"
-        aria-pressed="true"
-        aria-label="Publiczna mapa"
-        title="Mapa publiczna"
-      >
-        <span aria-hidden="true">🗺️</span>
-      </button>
-      <button
-        type="button"
-        class="mini-icon-btn role-btn"
-        data-role="registrar"
-        aria-pressed="false"
-        aria-label="Aplikacja Rejestratora"
-        title="Rejestrator (tryb terenowy)"
-      >
-        <span aria-hidden="true">📍</span>
-      </button>
-      <button
-        type="button"
-        class="mini-icon-btn role-btn"
-        data-role="coordinator"
-        aria-pressed="false"
-        aria-label="Panel Koordynatora"
-        title="Panel Koordynatora"
-      >
-        <span aria-hidden="true">🛡️</span>
-        <span id="pending-badge" class="mini-badge hidden" aria-label="Oczekujące zgłoszenia">0</span>
-      </button>
-    </nav>
-
-    <div class="floating-pill a11y-mini-bar" role="group" aria-label="Ułatwienia dostępności">
-      <button
-        type="button"
-        id="btn-contrast"
-        class="mini-a11y-btn"
-        aria-pressed="false"
-        aria-label="Przełącz wysoki kontrast"
-        title="Wysoki kontrast"
-      >
-        ◐
-      </button>
-      <button
-        type="button"
-        id="btn-font-cycle"
-        class="mini-a11y-btn"
-        aria-label="Zmień wielkość czcionki"
-        title="Wielkość czcionki (A / A+ / A++)"
-      >
-        A
-      </button>
-    </div>
+  <!-- Standalone Floating Accessibility Buttons overlaid directly on the map -->
+  <div class="map-a11y-controls" role="region" aria-label="Ułatwienia dostępności">
+    <button
+      type="button"
+      id="btn-contrast"
+      class="map-float-btn"
+      aria-pressed="false"
+      aria-label="Przełącz wysoki kontrast"
+      title="Wysoki kontrast"
+    >
+      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2" />
+        <path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" />
+      </svg>
+    </button>
+    <button
+      type="button"
+      id="btn-font-cycle"
+      class="map-float-btn"
+      aria-label="Zmień wielkość czcionki"
+      title="Wielkość czcionki (A / A+ / A++)"
+    >
+      A
+    </button>
   </div>
 
-  <!-- Main Full-Viewport Workspace -->
+  <!-- Main Full-Screen Public Map Workspace -->
   <main id="main-content" class="app-main" tabindex="-1">
     <section id="view-public" class="app-view" aria-label="Publiczna mapa dostępności Ostrołęki"></section>
-    <section id="view-registrar" class="app-view hidden" aria-label="Aplikacja Rejestratora w terenie"></section>
-    <section id="view-coordinator" class="app-view hidden" aria-label="Panel Koordynatora"></section>
   </main>
 
-  <!-- Live region for screen readers & toast notifications -->
   <div id="toast-container" class="toast-container" role="status" aria-live="polite" aria-atomic="true"></div>
 
-  <!-- Modal host -->
   <div id="modal-root" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-card" id="modal-card"></div>
   </div>
 
-  <!-- Subtle Creator Attribution (always visible in bottom-right corner) -->
   <a
     href="https://ekreator.com.pl"
     target="_blank"
@@ -104,13 +65,11 @@
     ekreator.com.pl
   </a>
 
-  <!-- Leaflet JS & QRCode generator -->
   <script
     src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
     crossorigin=""
   ></script>
-  <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
-  <script type="module" src="./js/app.js"></script>
+  <script type="module" src="./js/publicPage.js"></script>
 </body>
 </html>

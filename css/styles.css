@@ -73,16 +73,27 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+html, body {
+  height: 100%;
+}
+
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
   background: var(--bg);
   color: var(--text);
   line-height: 1.5;
+  min-height: 100vh;
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
   overflow-x: hidden;
+}
+
+body.page-map {
+  overflow: hidden;
+  height: 100vh;
+  height: 100dvh;
 }
 
 :focus-visible {
@@ -124,90 +135,57 @@ body {
 }
 
 /* ==========================================================================
-   Discreet Floating Top-Right Controls (No Top Header Bar!)
+   Standalone Floating Map Accessibility Buttons (iPhone + Samsung + Desktop)
    ========================================================================== */
-.floating-top-right {
+.map-a11y-controls {
   position: fixed;
-  top: max(10px, env(safe-area-inset-top));
-  right: 10px;
+  top: max(12px, env(safe-area-inset-top));
+  right: 12px;
   z-index: 1050;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
-  pointer-events: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
 }
 
-.floating-pill {
-  pointer-events: auto;
+.map-float-btn {
+  min-width: 42px;
+  height: 42px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 800;
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 3px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-md);
-}
-
-.mini-icon-btn,
-.mini-a11y-btn {
-  width: 32px;
-  height: 32px;
-  border: none;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text);
-  font-size: 0.85rem;
-  font-weight: 700;
-  cursor: pointer;
-  display: inline-grid;
-  place-items: center;
-  position: relative;
-  padding: 0;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-
-.mini-icon-btn:hover,
-.mini-a11y-btn:hover {
-  background: var(--primary-soft);
-}
-
-.mini-icon-btn.active,
-.mini-a11y-btn.active,
-.mini-a11y-btn[aria-pressed="true"] {
-  background: var(--primary);
-  color: #ffffff;
-}
-
-/* On public map view, hide the redundant active Map icon so only discreet Rejestrator & Koordynator icons show */
-body[data-active-role="public"] .mini-icon-btn[data-role="public"] {
-  display: none;
-}
-
-.mini-badge {
-  position: absolute;
-  top: -2px;
-  right: -2px;
-  background: var(--danger);
-  color: #ffffff;
-  font-size: 0.62rem;
-  font-weight: 800;
-  min-width: 15px;
-  height: 15px;
-  padding: 0 3px;
-  border-radius: 999px;
-  display: inline-grid;
-  place-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 10px rgba(16, 32, 51, 0.24);
+  -webkit-appearance: none;
+  appearance: none;
   line-height: 1;
 }
 
-[data-contrast="high"] .mini-icon-btn.active,
-[data-contrast="high"] .mini-a11y-btn.active,
-[data-contrast="high"] .mini-a11y-btn[aria-pressed="true"],
+.map-float-btn.active,
+.map-float-btn[aria-pressed="true"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+[data-contrast="high"] .map-float-btn {
+  background: #000000;
+  color: #ffe600;
+  border: 2px solid #ffe600;
+}
+
+[data-contrast="high"] .map-float-btn.active,
+[data-contrast="high"] .map-float-btn[aria-pressed="true"],
 [data-contrast="high"] .floating-tab-btn.active {
+  background: #ffe600;
+  border-color: #ffe600;
   color: #000000 !important;
   font-weight: 800;
 }
@@ -216,17 +194,21 @@ body[data-active-role="public"] .mini-icon-btn[data-role="public"] {
    Main & Shared UI Components
    ========================================================================== */
 .app-main {
-  flex: 1;
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  min-height: 100dvh;
+  width: 100%;
+  height: 100%;
+  position: relative;
 }
 
 .app-view {
-  flex: 1;
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  min-height: 100dvh;
+  width: 100%;
+  height: 100%;
+  position: relative;
 }
 
 .btn {
@@ -370,9 +352,10 @@ body[data-active-role="public"] .mini-icon-btn[data-role="public"] {
 .public-layout {
   display: flex;
   flex-direction: column;
-  flex: 1;
+  flex: 1 1 auto;
   position: relative;
-  height: 100dvh;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
 }
 
@@ -387,11 +370,9 @@ body[data-active-role="public"] .mini-icon-btn[data-role="public"] {
   gap: 4px;
   padding: 4px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-md);
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  box-shadow: 0 4px 16px rgba(16, 32, 51, 0.24);
 }
 
 .floating-tab-btn {
@@ -422,18 +403,26 @@ body[data-active-role="public"] .mini-icon-btn[data-role="public"] {
   flex-direction: column;
   padding: 14px 12px 92px;
   gap: 12px;
-  height: 100dvh;
+  width: 100%;
+  height: 100%;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .public-map-wrap {
   position: relative;
-  flex: 1;
+  flex: 1 1 auto;
   width: 100%;
-  height: 100dvh;
+  height: 100%;
+  min-height: 300px;
 }
 
 #public-map {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   width: 100%;
   height: 100%;
   z-index: 1;

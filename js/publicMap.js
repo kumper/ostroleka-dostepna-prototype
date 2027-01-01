@@ -220,11 +220,12 @@ export class PublicMapView {
   }
 
   onShow() {
-    this.initMapIfNeeded();
     this._applyMobileTab();
+    this.initMapIfNeeded();
     this.refresh();
     if (this.map) {
-      setTimeout(() => this.map.invalidateSize(), 100);
+      requestAnimationFrame(() => this.map && this.map.invalidateSize());
+      setTimeout(() => this.map && this.map.invalidateSize(), 250);
     }
   }
 

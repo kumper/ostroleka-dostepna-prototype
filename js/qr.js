@@ -1,11 +1,12 @@
 /**
  * Generator kodów QR dla ulotek wolontariuszy (Rejestratorów).
- * Kod QR na ulotce to pełny adres URL aplikacji z zaszytym parametrem ?code=<registration_code>.
+ * Kod QR na ulotce to gotowy adres URL dedykowanej podstrony rejestrator.html
+ * z zaszytym unikalnym kodem rejestracyjnym (?code=<registration_code>).
  */
 
 export function buildRegistrationUrl(registrationCode) {
-  const base = `${window.location.origin}${window.location.pathname}`;
-  return `${base}?code=${encodeURIComponent(registrationCode)}`;
+  const dir = window.location.pathname.replace(/[^/]*$/, '');
+  return `${window.location.origin}${dir}rejestrator.html?code=${encodeURIComponent(registrationCode)}`;
 }
 
 export function renderQrSvg(text) {
