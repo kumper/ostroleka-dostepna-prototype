@@ -1,6 +1,6 @@
 /**
  * Zamknięty, rozszerzalny schemat danych dla „Ostrołęka Dostępna”
- * Oparty bezpośrednio na założeniach projektu NIEOGRANICZENI (Wydarzenie 1 + sekcja 4.H).
+ * Oparty bezpośrednio na założeniach projektu „Dalej Niż Możliwe” (Wydarzenie 1 + sekcja 4.H).
  */
 
 export const OSTROLEKA_CENTER = [53.0852, 21.5755];

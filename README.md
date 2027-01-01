@@ -1,4 +1,4 @@
-# Ostrołęka Dostępna — Prototyp (projekt NIEOGRANICZENI)
+# Ostrołęka Dostępna — Prototyp (projekt „Dalej Niż Możliwe”)
 
 Prototyp webowy mapy dostępności dla osób z niepełnosprawnościami i seniorów w Ostrołęce — bez backendu (dane przechowywane w `localStorage` przeglądarki, zaprojektowane pod łatwą migrację do własnego REST API + PostgreSQL/PostGIS).
 
