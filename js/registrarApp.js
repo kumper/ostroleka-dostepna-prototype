@@ -1,10 +1,8 @@
 /**
  * Widok 2: Aplikacja Rejestratora (Mobile-first — dla młodzieży i seniorów w terenie)
- * - Aktywacja unikalnym kodem QR z wydrukowanej ulotki + wpisanie imienia/zespołu
- * - Prosty kreator 5-krokowy z dużymi przyciskami dotykowymi
- * - GPS + korekta pinezki na mapie, 8 kategorii, 9 parametrów (8 cech + szerokość w cm)
- * - 0–3 zdjęcia (kompresowane lokalnie) z komunikatem RODO
- * - Tryb Offline (zapis na telefonie + synchronizacja po powrocie zasięgu)
+ * - Aktywacja unikalnym kodem rejestracyjnym (registration_code) z linku w kodzie QR ulotki
+ * - Wymiana kodu na tajny token urządzenia (X-Registrar-Token) po stronie FastAPI
+ * - Kreator 5-krokowy + wysyłka zdjęć przez niezależny serwis /api/media + kolejka Offline
  */
 
 import {
@@ -51,9 +49,10 @@ export class RegistrarAppView {
   constructor(container, { showToast }) {
     this.container = container;
     this.showToast = showToast;
-    this.prefilledQrCode = '';
+    this.prefilledCode = '';
     this.simulateOffline = false;
-    this.step = 1; // 1..5
+    this.busy = false;
+    this.step = 1;
     this.miniMap = null;
     this.miniMarker = null;
     this.draft = this._createEmptyDraft();
@@ -61,7 +60,7 @@ export class RegistrarAppView {
 
   _createEmptyDraft() {
     return {
-      action: 'create', // 'create' | 'update'
+      action: 'create',
       targetPlaceId: '',
       lat: OSTROLEKA_CENTER[0],
       lng: OSTROLEKA_CENTER[1],
@@ -71,20 +70,21 @@ export class RegistrarAppView {
       features: createEmptyFeatures(),
       passageWidthCm: '',
       notes: '',
-      photos: [], // [{ id, dataUrl, name }]
+      photos: [],
     };
   }
 
-  setPrefilledQr(code) {
-    this.prefilledQrCode = (code || '').trim().toUpperCase();
+  setPrefilledCode(code) {
+    this.prefilledCode = (code || '').trim().toUpperCase();
   }
 
-  onShow() {
+  async onShow() {
+    await repo.loadCurrentRegistrar();
     this.render();
   }
 
   refresh() {
-    if (!this.container.classList.contains('hidden')) {
+    if (!this.container.classList.contains('hidden') && !this.busy) {
       this.render();
     }
   }
@@ -108,8 +108,7 @@ export class RegistrarAppView {
   }
 
   _renderActivationScreen() {
-    const unusedDevices = repo.getQrDevices().filter((d) => d.status === 'unused');
-    const demoCode = this.prefilledQrCode || unusedDevices[0]?.code || '';
+    const demoCode = this.prefilledCode || '';
 
     this.container.innerHTML = `
       <div class="registrar-shell">
@@ -117,14 +116,14 @@ export class RegistrarAppView {
           <p class="status-pill status-pending" style="margin:0 0 10px;">📱 Tryb terenowy (mobile-first)</p>
           <h2 class="wizard-title">Aktywacja telefonu Rejestratora</h2>
           <p class="wizard-subtitle">
-            Zeskanuj swój unikalny kod QR z ulotki od koordynatora, wpisz swoje imię lub nazwę zespołu i zacznij rejestrować punkty w Ostrołęce.
+            Zeskanuj kod QR z ulotki (kod rejestracyjny uzupełni się automatycznie z adresu URL), wpisz swoje imię lub nazwę zespołu i zacznij rejestrować punkty w Ostrołęce.
           </p>
 
           <form id="qr-activate-form">
             <div class="field">
-              <label for="qr-code-input">Unikalny kod z ulotki QR *</label>
+              <label for="reg-code-input">Unikalny kod rejestracyjny z ulotki *</label>
               <input
-                id="qr-code-input"
+                id="reg-code-input"
                 class="input"
                 required
                 value="${escapeHtml(demoCode)}"
@@ -132,11 +131,7 @@ export class RegistrarAppView {
                 autocomplete="off"
               />
               <span class="field-hint">
-                ${
-                  unusedDevices.length
-                    ? `Dostępny wolny kod demo: <strong>${escapeHtml(unusedDevices[0].code)}</strong> (możesz też wygenerować nowy w Panelu Koordynatora).`
-                    : 'Brak wolnych kodów QR — wygeneruj nową ulotkę w Panelu Koordynatora.'
-                }
+                Gotowy kod startowy w bazie: <strong>OST-2026-NOWY1</strong> (nowe kody wygenerujesz w Panelu Koordynatora).
               </span>
             </div>
 
@@ -151,7 +146,7 @@ export class RegistrarAppView {
               <span class="field-hint">Koordynator zobaczy ten podpis przy Twoim wkładzie w mapę.</span>
             </div>
 
-            <button type="submit" class="btn btn-primary btn-lg">
+            <button type="submit" id="btn-activate-submit" class="btn btn-primary btn-lg">
               ✅ Aktywuj telefon jako Rejestrator
             </button>
           </form>
@@ -159,18 +154,23 @@ export class RegistrarAppView {
       </div>
     `;
 
-    this.container.querySelector('#qr-activate-form').addEventListener('submit', (e) => {
+    this.container.querySelector('#qr-activate-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const code = this.container.querySelector('#qr-code-input').value;
+      const btn = this.container.querySelector('#btn-activate-submit');
+      const code = this.container.querySelector('#reg-code-input').value;
       const name = this.container.querySelector('#volunteer-name-input').value;
+      btn.disabled = true;
+      btn.textContent = 'Aktywowanie...';
       try {
-        const activated = repo.activateQrDevice(code, name);
-        this.prefilledQrCode = '';
+        const activated = await repo.activateRegistrar(code, name);
+        this.prefilledCode = '';
         this.step = 1;
         this.showToast(`Witaj, ${activated.volunteerName}! Telefon jest aktywny.`);
         this.render();
       } catch (err) {
         this.showToast(err.message);
+        btn.disabled = false;
+        btn.textContent = '✅ Aktywuj telefon jako Rejestrator';
       }
     });
   }
@@ -185,14 +185,14 @@ export class RegistrarAppView {
           <div>
             <div style="font-weight:800; font-size:0.96rem;">👤 ${escapeHtml(device.volunteerName)}</div>
             <div class="field-hint">
-              Kod: <strong>${escapeHtml(device.code)}</strong> • Zarejestrowane: <strong>${device.submittedCount || 0}</strong> (zatwierdzone: ${device.approvedCount || 0})
+              Kod: <strong>${escapeHtml(device.registrationCode)}</strong> • Zarejestrowane: <strong>${device.submittedCount || 0}</strong> (zatwierdzone: ${device.approvedCount || 0})
             </div>
           </div>
           <div style="display:flex; gap:6px; align-items:center;">
             <button type="button" id="btn-toggle-offline" class="btn btn-sm ${isOffline ? 'btn-danger' : 'btn-ghost'}">
               ${isOffline ? '✈️ Tryb Offline' : '📶 Online'}
             </button>
-            <button type="button" id="btn-logout-device" class="btn btn-sm btn-ghost" title="Wyloguj to urządzenie">Wyloguj</button>
+            <button type="button" id="btn-logout-device" class="btn btn-sm btn-ghost">Wyloguj</button>
           </div>
         </div>
 
@@ -224,7 +224,7 @@ export class RegistrarAppView {
       this.showToast(
         this.simulateOffline
           ? 'Symulacja trybu Offline włączona — punkty zapiszą się lokalnie na telefonie.'
-          : 'Tryb Online włączony — możesz wysyłać punkty do koordynatora.'
+          : 'Tryb Online włączony — możesz wysyłać punkty do bazy.'
       );
       this.render();
     });
@@ -237,9 +237,11 @@ export class RegistrarAppView {
 
     const syncBtn = this.container.querySelector('#btn-sync-offline');
     if (syncBtn) {
-      syncBtn.addEventListener('click', () => {
-        const count = repo.syncOfflineQueue();
-        this.showToast(`Zsynchronizowano ${count} ${count === 1 ? 'punkt' : 'punkty'} do kolejki Koordynatora!`);
+      syncBtn.addEventListener('click', async () => {
+        syncBtn.disabled = true;
+        syncBtn.textContent = 'Wysyłanie...';
+        const count = await repo.syncOfflineQueue();
+        this.showToast(`Zsynchronizowano ${count} ${count === 1 ? 'punkt' : 'punkty'} do bazy!`);
         this.render();
       });
     }
@@ -249,7 +251,7 @@ export class RegistrarAppView {
     else if (this.step === 2) this._renderStep2Basic(body);
     else if (this.step === 3) this._renderStep3Features(body);
     else if (this.step === 4) this._renderStep4Photos(body);
-    else this._renderStep5Summary(body, device, isOffline);
+    else this._renderStep5Summary(body, isOffline);
   }
 
   _renderStep1Location(body) {
@@ -287,7 +289,7 @@ export class RegistrarAppView {
         📡 Pobierz moją lokalizację GPS
       </button>
       <p class="field-hint" id="gps-coords-label" style="margin:0 0 6px;">
-        Współrzędne: <strong>${this.draft.lat.toFixed(5)}, ${this.draft.lng.toFixed(5)}</strong> (dotknij mapę lub przesuń pinezkę, aby skorygować)
+        Współrzędne: <strong>${this.draft.lat.toFixed(5)}, ${this.draft.lng.toFixed(5)}</strong> (dotknij mapę lub przesuń pinezkę)
       </p>
 
       <div id="registrar-map" role="application" aria-label="Mapa wyboru lokalizacji punktu"></div>
@@ -300,9 +302,7 @@ export class RegistrarAppView {
     body.querySelectorAll('[data-act]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.draft.action = btn.dataset.act;
-        if (this.draft.action === 'create') {
-          this.draft.targetPlaceId = '';
-        }
+        if (this.draft.action === 'create') this.draft.targetPlaceId = '';
         this.render();
       });
     });
@@ -342,13 +342,11 @@ export class RegistrarAppView {
           }
           const lbl = body.querySelector('#gps-coords-label');
           if (lbl) {
-            lbl.innerHTML = `Współrzędne GPS: <strong>${this.draft.lat.toFixed(5)}, ${this.draft.lng.toFixed(5)}</strong> (możesz skorygować pinezkę)`;
+            lbl.innerHTML = `Współrzędne GPS: <strong>${this.draft.lat.toFixed(5)}, ${this.draft.lng.toFixed(5)}</strong>`;
           }
           this.showToast('Pobrano lokalizację GPS!');
         },
-        () => {
-          this.showToast('Brak zgody na GPS — użyto centrum Ostrołęki. Przesuń pinezkę ręcznie.');
-        },
+        () => this.showToast('Brak zgody na GPS — przesuń pinezkę ręcznie na mapie.'),
         { enableHighAccuracy: true, timeout: 6000 }
       );
     });
@@ -486,7 +484,7 @@ export class RegistrarAppView {
         <div class="field" style="margin-bottom:0;">
           <label for="reg-width">📏 Szerokość przejścia w cm (opcjonalnie)</label>
           <input id="reg-width" type="number" min="40" max="400" inputmode="numeric" class="input" value="${escapeHtml(this.draft.passageWidthCm)}" placeholder="np. 95" />
-          <span class="field-hint">Podpowiedź: min. 90 cm pozwala swobodnie przejechać wózkiem. Zostaw puste, jeśli nie masz miarki.</span>
+          <span class="field-hint">Podpowiedź: min. 90 cm pozwala swobodnie przejechać wózkiem.</span>
         </div>
       </div>
 
@@ -532,7 +530,7 @@ export class RegistrarAppView {
   _renderStep4Photos(body) {
     body.innerHTML = `
       <h2 class="wizard-title">Krok 4 z 5: Zdjęcia i uwagi</h2>
-      <p class="wizard-subtitle">Dodaj do 3 zdjęć jako dowód weryfikacji (wejście, podjazd, bariera). Zdjęcia zobaczy najpierw koordynator pod kątem RODO.</p>
+      <p class="wizard-subtitle">Dodaj do 3 zdjęć jako dowód weryfikacji. Zdjęcia trafiają do niezależnego serwisu mediów jako niepubliczne do czasu akceptacji RODO.</p>
 
       <div class="offline-bar" style="margin-bottom:14px;">
         <span>🛡️ <strong>Wskazówka RODO:</strong> fotografuj wejścia, schody i podjazdy — unikaj twarzy przechodniów i tablic rejestracyjnych.</span>
@@ -592,7 +590,7 @@ export class RegistrarAppView {
         this.draft.photos.push({
           id: `ph-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
           dataUrl,
-          name: file.name,
+          name: file.name || 'photo.jpg',
         });
         this.render();
       } catch (err) {
@@ -624,7 +622,7 @@ export class RegistrarAppView {
     });
   }
 
-  _renderStep5Summary(body, device, isOffline) {
+  _renderStep5Summary(body, isOffline) {
     const cat = CATEGORY_MAP[this.draft.category] || CATEGORIES[0];
     body.innerHTML = `
       <h2 class="wizard-title">Krok 5 z 5: Podsumowanie i wysyłka</h2>
@@ -663,7 +661,8 @@ export class RegistrarAppView {
       this.render();
     });
 
-    body.querySelector('#step5-submit').addEventListener('click', () => {
+    const submitBtn = body.querySelector('#step5-submit');
+    submitBtn.addEventListener('click', async () => {
       const payload = {
         name: this.draft.name,
         address: this.draft.address,
@@ -675,31 +674,36 @@ export class RegistrarAppView {
           passageWidthCm: this.draft.passageWidthCm ? Number(this.draft.passageWidthCm) : null,
         },
         notes: this.draft.notes,
-        photos: this.draft.photos.map((ph) => ({ ...ph, approvedPublic: false })),
-      };
-
-      const item = {
-        source: 'registrar',
-        action: this.draft.action,
-        targetPlaceId: this.draft.action === 'update' ? this.draft.targetPlaceId : null,
-        registrarDeviceId: device.id,
-        authorName: device.volunteerName,
-        payload,
       };
 
       try {
         if (isOffline) {
-          repo.enqueueOfflineSubmission(item);
-          this.showToast('Zapisano w kolejce Offline na telefonie. Wyślesz po powrocie zasięgu!');
+          repo.enqueueOfflineSubmission({
+            action: this.draft.action,
+            targetPlaceId: this.draft.action === 'update' ? this.draft.targetPlaceId : null,
+            payload,
+            localPhotos: this.draft.photos,
+          });
+          this.showToast('Zapisano w kolejce Offline na telefonie.');
         } else {
-          repo.submitPoint(item);
+          this.busy = true;
+          submitBtn.disabled = true;
+          submitBtn.textContent = 'Wysyłanie...';
+          await repo.submitRegistrarPoint({
+            action: this.draft.action,
+            targetPlaceId: this.draft.action === 'update' ? this.draft.targetPlaceId : null,
+            payload,
+            localPhotos: this.draft.photos,
+          });
           this.showToast('Wysłano do kolejki Koordynatora! Dziękujemy za Twój wkład.');
         }
         this.draft = this._createEmptyDraft();
         this.step = 1;
-        this.render();
       } catch (err) {
         this.showToast(err.message);
+      } finally {
+        this.busy = false;
+        this.render();
       }
     });
   }

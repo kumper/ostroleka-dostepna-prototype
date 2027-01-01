@@ -1,9 +1,8 @@
 /**
- * Widok 3: Panel Koordynatora
- * - KPI: aktywne urządzenia Rejestratorów, punkty na mapie, oczekujące zgłoszenia, łącznie kodów QR
- * - Zakładka 1: Kolejka „Do zatwierdzenia” (diff przy aktualizacjach + checkboxy RODO przy zdjęciach)
- * - Zakładka 2: Kody QR i Rejestratorzy (generator unikalnych QR, wydruk ulotki, statystyki wkładu, unieważnianie)
- * - Zakładka 3: Historia rewizji i reset danych demonstracyjnych
+ * Widok 3: Panel Koordynatora (chroniony Firebase Auth — Google Sign-In)
+ * - Pierwsze zalogowane konto Google zostaje głównym administratorem i może dopisywać kolejne e-maile
+ * - Kolejka „Do zatwierdzenia” z podglądem zmian (diff) oraz weryfikacją RODO chronionych zdjęć (/api/media/{id})
+ * - Generator unikalnych kodów rejestracyjnych (registration_code) z wydrukiem ulotki QR (?code=...) i statystykami wkładu
  */
 
 import {
@@ -13,7 +12,12 @@ import {
   formatFeatureValue,
 } from './schema.js';
 import { repo } from './repository.js';
-import { buildQrActivationUrl, renderQrSvg } from './qr.js';
+import { buildRegistrationUrl, renderQrSvg } from './qr.js';
+import {
+  getCurrentFirebaseUser,
+  signInCoordinatorWithGoogle,
+  signOutCoordinator,
+} from './firebaseAuth.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -24,14 +28,17 @@ function escapeHtml(str) {
 }
 
 export class CoordinatorPanelView {
-  constructor(container, { showToast, onSimulateQrScan }) {
+  constructor(container, { showToast, onSimulateScan }) {
     this.container = container;
     this.showToast = showToast;
-    this.onSimulateQrScan = onSimulateQrScan;
-    this.activeTab = 'queue'; // 'queue' | 'qr' | 'history'
+    this.onSimulateScan = onSimulateScan;
+    this.activeTab = 'queue'; // 'queue' | 'registrars' | 'coordinators'
   }
 
-  onShow() {
+  async onShow() {
+    if (getCurrentFirebaseUser()) {
+      await repo.loadCoordinatorData();
+    }
     this.render();
   }
 
@@ -42,13 +49,36 @@ export class CoordinatorPanelView {
   }
 
   render() {
+    const fbUser = getCurrentFirebaseUser();
+    const profile = repo.getCoordinatorProfile();
+    const coordError = repo.getCoordinatorError();
+
+    if (!fbUser) {
+      this._renderLoginGate();
+      return;
+    }
+
+    if (!profile) {
+      this._renderUnauthorizedState(fbUser, coordError);
+      return;
+    }
+
     const places = repo.getPlaces();
     const pending = repo.getPendingSubmissions();
-    const devices = repo.getQrDevices();
-    const activeDevices = devices.filter((d) => d.status === 'active');
+    const registrars = repo.getRegistrars();
+    const coordinators = repo.getCoordinators();
+    const activeDevices = registrars.filter((d) => d.status === 'active');
 
     this.container.innerHTML = `
       <div class="coordinator-shell">
+        <div class="registrar-banner">
+          <div>
+            <strong>🛡️ Koordynator: ${escapeHtml(profile.displayName)}</strong>
+            <div class="field-hint">${escapeHtml(profile.email)} ${profile.isPrimaryAdmin ? '• Główny administrator' : ''}</div>
+          </div>
+          <button type="button" id="btn-coord-signout" class="btn btn-sm btn-ghost">Wyloguj z Google</button>
+        </div>
+
         <div class="kpi-grid" aria-label="Podsumowanie systemu">
           <div class="kpi-card">
             <div class="kpi-value">${activeDevices.length}</div>
@@ -63,20 +93,20 @@ export class CoordinatorPanelView {
             <div class="kpi-label">Opublikowane punkty w Ostrołęce</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-value">${devices.length}</div>
-            <div class="kpi-label">Wygenerowane unikalne kody QR</div>
+            <div class="kpi-value">${registrars.length}</div>
+            <div class="kpi-label">Wygenerowane kody rejestracyjne</div>
           </div>
         </div>
 
         <div class="tab-bar" role="tablist" aria-label="Sekcje panelu koordynatora">
-          <button type="button" class="tab-btn ${this.activeTab === 'queue' ? 'active' : ''}" data-tab="queue" role="tab" aria-selected="${this.activeTab === 'queue'}">
+          <button type="button" class="tab-btn ${this.activeTab === 'queue' ? 'active' : ''}" data-tab="queue" role="tab">
             📥 Kolejka do zatwierdzenia (${pending.length})
           </button>
-          <button type="button" class="tab-btn ${this.activeTab === 'qr' ? 'active' : ''}" data-tab="qr" role="tab" aria-selected="${this.activeTab === 'qr'}">
-            🖨️ Kody QR i Rejestratorzy (${activeDevices.length} akt.)
+          <button type="button" class="tab-btn ${this.activeTab === 'registrars' ? 'active' : ''}" data-tab="registrars" role="tab">
+            🖨️ Ulotki QR i Rejestratorzy (${activeDevices.length} akt.)
           </button>
-          <button type="button" class="tab-btn ${this.activeTab === 'history' ? 'active' : ''}" data-tab="history" role="tab" aria-selected="${this.activeTab === 'history'}">
-            🕒 Historia i ustawienia prototypu
+          <button type="button" class="tab-btn ${this.activeTab === 'coordinators' ? 'active' : ''}" data-tab="coordinators" role="tab">
+            👥 Koordynatorzy (${coordinators.length}) i historia
           </button>
         </div>
 
@@ -84,6 +114,13 @@ export class CoordinatorPanelView {
         <div id="print-leaflet-host" class="print-leaflet" aria-hidden="true"></div>
       </div>
     `;
+
+    this.container.querySelector('#btn-coord-signout').addEventListener('click', async () => {
+      await signOutCoordinator();
+      repo.clearCoordinatorState();
+      this.showToast('Wylogowano z Panelu Koordynatora.');
+      this.render();
+    });
 
     this.container.querySelectorAll('[data-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -94,8 +131,62 @@ export class CoordinatorPanelView {
 
     const body = this.container.querySelector('#coord-tab-body');
     if (this.activeTab === 'queue') this._renderQueueTab(body, pending);
-    else if (this.activeTab === 'qr') this._renderQrTab(body, devices);
-    else this._renderHistoryTab(body, places);
+    else if (this.activeTab === 'registrars') this._renderRegistrarsTab(body, registrars);
+    else this._renderCoordinatorsAndHistoryTab(body, coordinators, places);
+  }
+
+  _renderLoginGate() {
+    this.container.innerHTML = `
+      <div class="registrar-shell">
+        <div class="wizard-card" style="text-align:center;">
+          <p class="status-pill status-pending" style="margin:0 0 10px;">🛡️ Firebase Auth (Google Sign-In)</p>
+          <h2 class="wizard-title">Panel Koordynatora</h2>
+          <p class="wizard-subtitle">
+            Zaloguj się kontem Google, aby zarządzać kolejką zgłoszeń, weryfikować zdjęcia (RODO) i generować ulotki QR dla Rejestratorów.
+            Pierwsze zalogowane konto Google zostaje głównym administratorem.
+          </p>
+          <button type="button" id="btn-google-login" class="btn btn-primary btn-lg">
+            🔐 Zaloguj się przez Google
+          </button>
+        </div>
+      </div>
+    `;
+
+    this.container.querySelector('#btn-google-login').addEventListener('click', async () => {
+      try {
+        await signInCoordinatorWithGoogle();
+        await repo.loadCoordinatorData();
+        this.showToast('Zalogowano do Panelu Koordynatora!');
+        this.render();
+      } catch (err) {
+        this.showToast(`Logowanie nie powiodło się: ${err.message}`);
+      }
+    });
+  }
+
+  _renderUnauthorizedState(fbUser, coordError) {
+    this.container.innerHTML = `
+      <div class="registrar-shell">
+        <div class="wizard-card">
+          <h2 class="wizard-title">Brak uprawnień Koordynatora</h2>
+          <p class="wizard-subtitle">Zalogowano jako <strong>${escapeHtml(fbUser.email)}</strong>.</p>
+          <p style="color:var(--danger); font-size:0.9rem;">${escapeHtml(coordError || 'Ładowanie profilu koordynatora...')}</p>
+          <div style="display:flex; gap:8px; margin-top:12px;">
+            <button type="button" id="btn-retry-coord" class="btn btn-primary">Spróbuj ponownie</button>
+            <button type="button" id="btn-logout-unauth" class="btn btn-ghost">Wyloguj</button>
+          </div>
+        </div>
+      </div>
+    `;
+    this.container.querySelector('#btn-retry-coord').addEventListener('click', async () => {
+      await repo.loadCoordinatorData();
+      this.render();
+    });
+    this.container.querySelector('#btn-logout-unauth').addEventListener('click', async () => {
+      await signOutCoordinator();
+      repo.clearCoordinatorState();
+      this.render();
+    });
   }
 
   _renderQueueTab(body, pending) {
@@ -104,7 +195,7 @@ export class CoordinatorPanelView {
         <div class="card">
           <h2 style="margin:0 0 6px; font-size:1.05rem;">Brak oczekujących zgłoszeń</h2>
           <p class="field-hint" style="margin:0;">
-            Dodaj punkt jako <strong>Rejestrator</strong> lub wyślij <strong>Zgłoszenie społeczności</strong> na Mapie publicznej, aby przetestować weryfikację i publikację.
+            Dodaj punkt jako <strong>Rejestrator</strong> lub wyślij <strong>Zgłoszenie społeczności</strong> na Mapie publicznej.
           </p>
         </div>
       `;
@@ -120,17 +211,18 @@ export class CoordinatorPanelView {
             ? `<span class="status-pill status-verified">📍 Rejestrator: ${escapeHtml(sub.authorName)}</span>`
             : `<span class="status-pill status-community">👥 Społeczność: ${escapeHtml(sub.authorName)}</span>`;
 
-        const photosHtml = (sub.payload.photos || []).length
+        const photoIds = sub.payload.photoIds || [];
+        const photosHtml = photoIds.length
           ? `<div style="margin-top:10px;">
-               <strong>Zdjęcia do weryfikacji RODO (zaznacz, które pokazać publicznie):</strong>
+               <strong>Zdjęcia do weryfikacji RODO (pobierane z tokenem Koordynatora):</strong>
                <div class="rodo-photo-list">
-                 ${sub.payload.photos
+                 ${photoIds
                    .map(
-                     (ph) => `
+                     (pid) => `
                        <label class="rodo-photo-item">
-                         <img src="${ph.dataUrl}" alt="Zdjęcie do weryfikacji RODO" />
+                         <img data-protected-media="${escapeHtml(pid)}" alt="Zdjęcie oczekujące na weryfikację RODO" />
                          <span style="display:flex; align-items:center; gap:6px; font-size:0.8rem;">
-                           <input type="checkbox" class="rodo-check" data-sub-id="${sub.id}" value="${ph.id}" checked />
+                           <input type="checkbox" class="rodo-check" data-sub-id="${sub.id}" value="${escapeHtml(pid)}" checked />
                            OK (bez twarzy / RODO)
                          </span>
                        </label>`
@@ -182,25 +274,45 @@ export class CoordinatorPanelView {
       })
       .join('');
 
+    // Załaduj chronione miniaturki zdjęć z nagłówkiem Authorization Koordynatora
+    body.querySelectorAll('[data-protected-media]').forEach(async (img) => {
+      const pid = img.dataset.protectedMedia;
+      try {
+        img.src = await repo.fetchProtectedMediaObjectUrl(pid);
+      } catch {
+        img.alt = 'Nie udało się załadować podglądu zdjęcia';
+      }
+    });
+
     body.querySelectorAll('[data-approve]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const subId = btn.dataset.approve;
         const checkedPhotos = [...body.querySelectorAll(`.rodo-check[data-sub-id="${subId}"]:checked`)].map(
           (el) => el.value
         );
-        const published = repo.approveSubmission(subId, checkedPhotos);
-        if (published) {
+        btn.disabled = true;
+        try {
+          const published = await repo.approveSubmission(subId, checkedPhotos);
           this.showToast(`Opublikowano na mapie: ${published.name}`);
           this.render();
+        } catch (err) {
+          this.showToast(err.message);
+          btn.disabled = false;
         }
       });
     });
 
     body.querySelectorAll('[data-reject]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        repo.rejectSubmission(btn.dataset.reject);
-        this.showToast('Zgłoszenie zostało odrzucone.');
-        this.render();
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try {
+          await repo.rejectSubmission(btn.dataset.reject);
+          this.showToast('Zgłoszenie zostało odrzucone.');
+          this.render();
+        } catch (err) {
+          this.showToast(err.message);
+          btn.disabled = false;
+        }
       });
     });
   }
@@ -238,22 +350,22 @@ export class CoordinatorPanelView {
     `;
   }
 
-  _renderQrTab(body, devices) {
+  _renderRegistrarsTab(body, registrars) {
     body.innerHTML = `
       <div class="card" style="margin-bottom:14px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
         <div>
-          <h2 style="margin:0; font-size:1.05rem;">Unikalne ulotki QR dla Rejestratorów</h2>
+          <h2 style="margin:0; font-size:1.05rem;">Ulotki QR i kody rejestracyjne wolontariuszy</h2>
           <p class="field-hint" style="margin:4px 0 0;">
-            Każdy wolontariusz dostaje własną wydrukowaną ulotkę z unikalnym kodem QR. Widzisz liczbę aktywnych urządzeń oraz wkład każdego wolontariusza w mapę.
+            Każdy kod QR na wydrukowanej ulotce to gotowy link z zaszytym unikalnym <code>registration_code</code>.
           </p>
         </div>
-        <button type="button" id="btn-gen-qr" class="btn btn-primary">+ Generuj nowy kod QR</button>
+        <button type="button" id="btn-gen-code" class="btn btn-primary">+ Generuj nowy kod rejestracyjny</button>
       </div>
 
       <div class="qr-grid">
-        ${devices
+        ${registrars
           .map((d) => {
-            const url = buildQrActivationUrl(d.code);
+            const url = buildRegistrationUrl(d.registrationCode);
             const svg = renderQrSvg(url);
             const statusMap = {
               active: '<span class="status-pill status-verified">● Aktywne urządzenie</span>',
@@ -268,7 +380,7 @@ export class CoordinatorPanelView {
                   <div style="min-width:0; flex:1;">
                     <div style="margin-bottom:6px;">${statusMap[d.status] || ''}</div>
                     <div style="font-weight:800; font-size:1rem;">${escapeHtml(d.volunteerName || 'Nieaktywowana ulotka')}</div>
-                    <div class="field-hint">Kod: <strong>${escapeHtml(d.code)}</strong></div>
+                    <div class="field-hint">Kod rejestracyjny: <strong>${escapeHtml(d.registrationCode)}</strong></div>
                     <div class="field-hint">Utworzono: ${escapeHtml(d.createdAt)}${d.activatedAt ? ` • Aktyw.: ${escapeHtml(d.activatedAt)}` : ''}</div>
                     <div style="margin-top:6px; font-size:0.84rem;">
                       Wkład: <strong>${d.submittedCount || 0}</strong> zgłoszeń (<strong>${d.approvedCount || 0}</strong> opublikowanych)
@@ -277,15 +389,15 @@ export class CoordinatorPanelView {
                 </div>
 
                 <div style="display:flex; flex-wrap:wrap; gap:6px;">
-                  <button type="button" class="btn btn-sm btn-ghost" data-print-qr="${d.id}">🖨️ Drukuj ulotkę</button>
+                  <button type="button" class="btn btn-sm btn-ghost" data-print-reg="${d.id}">🖨️ Drukuj ulotkę</button>
                   ${
                     d.status === 'unused'
-                      ? `<button type="button" class="btn btn-sm btn-primary" data-test-qr="${d.code}">📱 Symuluj skan</button>`
+                      ? `<button type="button" class="btn btn-sm btn-primary" data-test-reg="${d.registrationCode}">📱 Symuluj skan</button>`
                       : ''
                   }
                   ${
                     d.status !== 'revoked'
-                      ? `<button type="button" class="btn btn-sm btn-danger" data-revoke-qr="${d.id}">Unieważnij</button>`
+                      ? `<button type="button" class="btn btn-sm btn-danger" data-revoke-reg="${d.id}">Unieważnij</button>`
                       : ''
                   }
                 </div>
@@ -296,42 +408,48 @@ export class CoordinatorPanelView {
       </div>
     `;
 
-    body.querySelector('#btn-gen-qr').addEventListener('click', () => {
-      const created = repo.generateQrDevice();
-      this.showToast(`Wygenerowano unikalny kod QR: ${created.code}`);
-      this.render();
-    });
-
-    body.querySelectorAll('[data-test-qr]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.onSimulateQrScan(btn.dataset.testQr);
-      });
-    });
-
-    body.querySelectorAll('[data-revoke-qr]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        repo.revokeQrDevice(btn.dataset.revokeQr);
-        this.showToast('Kod QR został unieważniony.');
+    body.querySelector('#btn-gen-code').addEventListener('click', async () => {
+      try {
+        const created = await repo.generateRegistrationCode();
+        this.showToast(`Wygenerowano kod rejestracyjny: ${created.registrationCode}`);
         this.render();
+      } catch (err) {
+        this.showToast(err.message);
+      }
+    });
+
+    body.querySelectorAll('[data-test-reg]').forEach((btn) => {
+      btn.addEventListener('click', () => this.onSimulateScan(btn.dataset.testReg));
+    });
+
+    body.querySelectorAll('[data-revoke-reg]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await repo.revokeRegistrar(btn.dataset.revokeReg);
+          this.showToast('Urządzenie zostało unieważnione.');
+          this.render();
+        } catch (err) {
+          this.showToast(err.message);
+        }
       });
     });
 
-    body.querySelectorAll('[data-print-qr]').forEach((btn) => {
+    body.querySelectorAll('[data-print-reg]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const dev = repo.getQrDevices().find((d) => d.id === btn.dataset.printQr);
+        const dev = repo.getRegistrars().find((d) => d.id === btn.dataset.printReg);
         if (!dev) return;
-        const url = buildQrActivationUrl(dev.code);
+        const url = buildRegistrationUrl(dev.registrationCode);
         const host = this.container.querySelector('#print-leaflet-host');
         host.innerHTML = `
           <div class="print-leaflet-box">
             <h2 style="margin:0 0 6px;">Ostrołęka Dostępna</h2>
             <p style="margin:0 0 12px; font-size:14px;">Ulotka aktywacyjna Rejestratora • Projekt NIEOGRANICZENI</p>
             <div class="print-leaflet-qr">${renderQrSvg(url)}</div>
-            <p style="font-size:18px; font-weight:800; margin:8px 0;">${escapeHtml(dev.code)}</p>
+            <p style="font-size:18px; font-weight:800; margin:8px 0;">${escapeHtml(dev.registrationCode)}</p>
             <p style="font-size:13px; margin:8px 0 0;">
               1. Zeskanuj kod QR aparatem w telefonie.<br/>
-              2. Wpisz swoje imię lub nazwę zespołu.<br/>
-              3. Rejestruj punkty dostępności podczas misji terenowej!
+              2. Otworzy się strona z już wpisanym kodem — podaj swoje imię lub nazwę zespołu.<br/>
+              3. Rejestruj punkty dostępności w Ostrołęce!
             </p>
             <p style="font-size:10px; color:#555; margin-top:18px;">ekreator.com.pl</p>
           </div>
@@ -341,11 +459,37 @@ export class CoordinatorPanelView {
     });
   }
 
-  _renderHistoryTab(body, places) {
+  _renderCoordinatorsAndHistoryTab(body, coordinators, places) {
     const placesWithHistory = places.filter((p) => (p.revisions || []).length > 0);
     body.innerHTML = `
       <div class="card" style="margin-bottom:14px;">
-        <h2 style="margin:0 0 6px; font-size:1.05rem;">Historia aktualizacji punktów</h2>
+        <h2 style="margin:0 0 6px; font-size:1.05rem;">Uprawnione konta Google Koordynatorów</h2>
+        <p class="field-hint" style="margin:0 0 12px;">Dodaj adresy e-mail Google osób z zespołu, które mogą zatwierdzać punkty i generować ulotki QR.</p>
+
+        <form id="add-coord-form" style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
+          <input id="coord-email-input" type="email" required class="input" style="flex:1; min-width:220px;" placeholder="adres.koordynatora@gmail.com" />
+          <button type="submit" class="btn btn-primary">+ Dodaj koordynatora</button>
+        </form>
+
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          ${coordinators
+            .map(
+              (c) => `
+                <div class="detail-item">
+                  <span><strong>${escapeHtml(c.email)}</strong> ${c.isPrimaryAdmin ? '<span class="status-pill status-verified">Administrator</span>' : ''}</span>
+                  ${
+                    c.isPrimaryAdmin
+                      ? ''
+                      : `<button type="button" class="btn btn-sm btn-danger" data-del-coord="${c.id}">Usuń</button>`
+                  }
+                </div>`
+            )
+            .join('')}
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 style="margin:0 0 6px; font-size:1.05rem;">Historia aktualizacji punktów (PostgreSQL)</h2>
         ${
           placesWithHistory.length
             ? placesWithHistory
@@ -363,23 +507,34 @@ export class CoordinatorPanelView {
                     </div>`
                 )
                 .join('')
-            : '<p class="field-hint" style="margin:0;">Brak jeszcze archiwalnych wersji — pojawią się tutaj po zatwierdzeniu aktualizacji istniejącego punktu.</p>'
+            : '<p class="field-hint" style="margin:0;">Brak archiwalnych wersji — pojawią się tutaj po zatwierdzeniu pierwszej aktualizacji punktu.</p>'
         }
-      </div>
-
-      <div class="card">
-        <h2 style="margin:0 0 6px; font-size:1.05rem;">Dane demonstracyjne prototypu</h2>
-        <p class="field-hint" style="margin:0 0 12px;">
-          Prototyp działa bez backendu (zapis w <code>localStorage</code> przeglądarki). W każdej chwili możesz przywrócić stan początkowy z 5 punktami w Ostrołęce.
-        </p>
-        <button type="button" id="btn-reset-demo" class="btn btn-danger">🔄 Przywróć 5 startowych punktów Ostrołęki</button>
       </div>
     `;
 
-    body.querySelector('#btn-reset-demo').addEventListener('click', () => {
-      repo.resetDemoData();
-      this.showToast('Przywrócono stan początkowy prototypu (5 punktów w Ostrołęce).');
-      this.render();
+    body.querySelector('#add-coord-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = body.querySelector('#coord-email-input');
+      try {
+        await repo.addCoordinator(input.value);
+        input.value = '';
+        this.showToast('Dodano nowego koordynatora.');
+        this.render();
+      } catch (err) {
+        this.showToast(err.message);
+      }
+    });
+
+    body.querySelectorAll('[data-del-coord]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await repo.removeCoordinator(btn.dataset.delCoord);
+          this.showToast('Usunięto koordynatora.');
+          this.render();
+        } catch (err) {
+          this.showToast(err.message);
+        }
+      });
     });
   }
 }

@@ -1,11 +1,11 @@
 /**
  * Generator kodów QR dla ulotek wolontariuszy (Rejestratorów).
- * Korzysta z biblioteki qrcode-generator (CDN) z bezpiecznym fallbackiem SVG.
+ * Kod QR na ulotce to pełny adres URL aplikacji z zaszytym parametrem ?code=<registration_code>.
  */
 
-export function buildQrActivationUrl(code) {
+export function buildRegistrationUrl(registrationCode) {
   const base = `${window.location.origin}${window.location.pathname}`;
-  return `${base}?qr=${encodeURIComponent(code)}`;
+  return `${base}?code=${encodeURIComponent(registrationCode)}`;
 }
 
 export function renderQrSvg(text) {
@@ -20,7 +20,6 @@ export function renderQrSvg(text) {
     }
   }
 
-  // Deterministyczny fallback SVG gdy biblioteka CDN nie jest załadowana
   const size = 21;
   let hash = 2166136261;
   for (let i = 0; i < text.length; i += 1) {

@@ -1,85 +1,38 @@
 /**
- * Warstwa repozytorium danych (Prototyp: localStorage)
- * Zaprojektowana tak, aby w etapie 2 podmienić implementację na wywołania
- * własnego REST API (Node.js / Python + PostgreSQL / PostGIS) bez zmian w UI.
+ * Warstwa repozytorium danych połączona z backendem FastAPI (PostgreSQL + Cloud Run).
+ * Zachowuje lokalną kolejkę offline (localStorage) dla aplikacji Rejestratora.
  */
 
-import {
-  INITIAL_PLACES,
-  INITIAL_QR_DEVICES,
-  INITIAL_PENDING_SUBMISSIONS,
-} from './seedData.js';
+import { API_BASE_URL } from './config.js';
+import { getCoordinatorIdToken } from './firebaseAuth.js';
+import { INITIAL_PLACES } from './seedData.js';
 
-const STORAGE_KEY = 'ostroleka_dostepna_proto_v1';
-const DEVICE_SESSION_KEY = 'ostroleka_dostepna_device_v1';
+const DEVICE_TOKEN_KEY = 'ostroleka_dostepna_registrar_token_v2';
+const OFFLINE_QUEUE_KEY = 'ostroleka_dostepna_offline_queue_v2';
 
-function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+function dataUrlToBlob(dataUrl) {
+  const [header, b64] = dataUrl.split(',');
+  const mime = (header.match(/:(.*?);/) || [])[1] || 'image/jpeg';
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mime });
 }
 
-function uid(prefix) {
-  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-}
-
-function generateUniqueQrCode(existingCodes) {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let code = '';
-  do {
-    let suffix = '';
-    for (let i = 0; i < 5; i += 1) {
-      suffix += chars[Math.floor(Math.random() * chars.length)];
-    }
-    code = `OST-2026-${suffix}`;
-  } while (existingCodes.has(code));
-  return code;
-}
-
-function createInitialState() {
-  return {
-    places: structuredClone(INITIAL_PLACES),
-    qrDevices: structuredClone(INITIAL_QR_DEVICES),
-    pendingSubmissions: structuredClone(INITIAL_PENDING_SUBMISSIONS),
-    offlineQueue: [],
-  };
-}
-
-class LocalStorageRepository {
+class ApiRepository {
   constructor() {
     this.listeners = new Set();
-    this.state = this._load();
-  }
-
-  _load() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return createInitialState();
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed.places) || !Array.isArray(parsed.qrDevices)) {
-        return createInitialState();
-      }
-      return {
-        places: parsed.places,
-        qrDevices: parsed.qrDevices,
-        pendingSubmissions: Array.isArray(parsed.pendingSubmissions) ? parsed.pendingSubmissions : [],
-        offlineQueue: Array.isArray(parsed.offlineQueue) ? parsed.offlineQueue : [],
-      };
-    } catch {
-      return createInitialState();
-    }
-  }
-
-  _save() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
-    } catch (err) {
-      console.error('Błąd zapisu do localStorage:', err);
-      throw new Error('Brak miejsca w pamięci przeglądarki (spróbuj dodać mniejsze zdjęcia).');
-    }
-    this._emit();
-  }
-
-  _emit() {
-    for (const fn of this.listeners) fn(this.state);
+    this.places = structuredClone(INITIAL_PLACES);
+    this.pendingSubmissions = [];
+    this.registrars = [];
+    this.coordinators = [];
+    this.coordinatorProfile = null;
+    this.coordinatorError = null;
+    this.currentDevice = null;
+    this.apiOnline = true;
+    this.offlineQueue = this._loadOfflineQueue();
   }
 
   subscribe(fn) {
@@ -87,247 +40,353 @@ class LocalStorageRepository {
     return () => this.listeners.delete(fn);
   }
 
-  getPlaces() {
-    return this.state.places;
+  _emit() {
+    for (const fn of this.listeners) fn();
   }
 
-  getPlaceById(id) {
-    return this.state.places.find((p) => p.id === id) || null;
+  _loadOfflineQueue() {
+    try {
+      const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
   }
 
-  getPendingSubmissions() {
-    return this.state.pendingSubmissions;
-  }
-
-  getQrDevices() {
-    return this.state.qrDevices;
-  }
-
-  getOfflineQueue() {
-    return this.state.offlineQueue;
-  }
-
-  getCurrentDeviceId() {
-    return localStorage.getItem(DEVICE_SESSION_KEY) || null;
-  }
-
-  getCurrentDevice() {
-    const id = this.getCurrentDeviceId();
-    if (!id) return null;
-    const device = this.state.qrDevices.find((d) => d.id === id) || null;
-    if (!device || device.status !== 'active') return null;
-    return device;
-  }
-
-  logoutCurrentDevice() {
-    localStorage.removeItem(DEVICE_SESSION_KEY);
+  _saveOfflineQueue() {
+    try {
+      localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(this.offlineQueue));
+    } catch {
+      throw new Error('Brak miejsca w pamięci przeglądarki na kolejkę offline.');
+    }
     this._emit();
   }
 
-  /** Koordynator: generuje nowy unikalny kod QR gotowy do wydruku na ulotce */
-  generateQrDevice() {
-    const existingCodes = new Set(this.state.qrDevices.map((d) => d.code));
-    const device = {
-      id: uid('qr'),
-      code: generateUniqueQrCode(existingCodes),
-      status: 'unused',
-      volunteerName: '',
-      createdAt: todayIso(),
-      activatedAt: null,
-      submittedCount: 0,
-      approvedCount: 0,
-    };
-    this.state.qrDevices.unshift(device);
-    this._save();
-    return device;
+  getRegistrarToken() {
+    return localStorage.getItem(DEVICE_TOKEN_KEY) || null;
   }
 
-  /** Rejestrator: aktywuje telefon po zeskanowaniu unikalnego QR i podaniu imienia/zespołu */
-  activateQrDevice(codeInput, volunteerName) {
-    const code = (codeInput || '').trim().toUpperCase();
-    const name = (volunteerName || '').trim();
-    if (!code) throw new Error('Wpisz lub zeskanuj kod QR z ulotki.');
-    if (name.length < 2) throw new Error('Podaj swoje imię lub nazwę zespołu (min. 2 znaki).');
-
-    const device = this.state.qrDevices.find((d) => d.code.toUpperCase() === code);
-    if (!device) {
-      throw new Error('Nie znaleziono takiego kodu QR. Poproś koordynatora o ważną ulotkę.');
-    }
-    if (device.status === 'revoked') {
-      throw new Error('Ten kod QR został unieważniony przez koordynatora.');
-    }
-    if (device.status === 'active' && this.getCurrentDeviceId() !== device.id) {
-      throw new Error('Ten unikalny kod QR jest już używany na innym urządzeniu.');
+  async _fetchJson(path, { method = 'GET', body = null, auth = 'none' } = {}) {
+    const headers = { Accept: 'application/json' };
+    if (body !== null && !(body instanceof FormData)) {
+      headers['Content-Type'] = 'application/json';
     }
 
-    device.status = 'active';
-    device.volunteerName = name;
-    device.activatedAt = device.activatedAt || todayIso();
-    localStorage.setItem(DEVICE_SESSION_KEY, device.id);
-    this._save();
-    return device;
+    if (auth === 'registrar') {
+      const tok = this.getRegistrarToken();
+      if (!tok) throw new Error('Urządzenie Rejestratora nie jest aktywowane.');
+      headers['X-Registrar-Token'] = tok;
+    } else if (auth === 'coordinator') {
+      const idToken = await getCoordinatorIdToken();
+      if (!idToken) throw new Error('Wymagane logowanie kontem Google.');
+      headers.Authorization = `Bearer ${idToken}`;
+    }
+
+    const res = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers,
+      body: body === null ? null : body instanceof FormData ? body : JSON.stringify(body),
+    });
+
+    if (res.status === 204) return null;
+
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      data = null;
+    }
+
+    if (!res.ok) {
+      const detail = data?.detail || `Błąd serwera (${res.status})`;
+      const err = new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+      err.status = res.status;
+      throw err;
+    }
+    return data;
   }
 
-  /** Koordynator: unieważnia aktywne urządzenie/QR */
-  revokeQrDevice(deviceId) {
-    const device = this.state.qrDevices.find((d) => d.id === deviceId);
-    if (!device) return;
-    device.status = 'revoked';
-    if (this.getCurrentDeviceId() === deviceId) {
-      localStorage.removeItem(DEVICE_SESSION_KEY);
-    }
-    this._save();
+  // ---- Public ----
+  getPlaces() {
+    return this.places;
   }
 
-  /** Wysłanie nowego punktu lub aktualizacji do kolejki Koordynatora */
-  submitPoint({ source, action = 'create', targetPlaceId = null, payload, registrarDeviceId = null, authorName = '' }) {
-    const device = registrarDeviceId
-      ? this.state.qrDevices.find((d) => d.id === registrarDeviceId)
-      : null;
-
-    const submission = {
-      id: uid('sub'),
-      source, // 'registrar' | 'community'
-      action, // 'create' | 'update'
-      targetPlaceId,
-      submittedAt: todayIso(),
-      registrarDeviceId: device ? device.id : null,
-      authorName: device ? device.volunteerName : authorName || 'Zgłoszenie społeczności',
-      payload: structuredClone(payload),
-    };
-
-    this.state.pendingSubmissions.unshift(submission);
-    if (device) {
-      device.submittedCount = (device.submittedCount || 0) + 1;
-    }
-    this._save();
-    return submission;
+  getPlaceById(id) {
+    return this.places.find((p) => p.id === id) || null;
   }
 
-  /** Rejestrator: zapis w kolejce offline na telefonie */
+  getPublicMediaUrl(mediaId) {
+    return `${API_BASE_URL}/api/media/${encodeURIComponent(mediaId)}`;
+  }
+
+  async loadPublicPlaces() {
+    try {
+      const data = await this._fetchJson('/api/places');
+      if (Array.isArray(data)) {
+        this.places = data;
+        this.apiOnline = true;
+      }
+    } catch (err) {
+      console.warn('Fallback do lokalnych danych startowych:', err.message);
+      this.apiOnline = false;
+    }
+    this._emit();
+    return this.places;
+  }
+
+  async submitCommunityPoint({ action = 'create', targetPlaceId = null, authorName, payload }) {
+    const res = await this._fetchJson('/api/submissions/community', {
+      method: 'POST',
+      body: {
+        action,
+        targetPlaceId,
+        authorName: authorName || 'Mieszkaniec Ostrołęki',
+        payload: {
+          ...payload,
+          photoIds: [],
+        },
+      },
+    });
+    return res;
+  }
+
+  // ---- Registrar ----
+  getCurrentDevice() {
+    return this.currentDevice;
+  }
+
+  getOfflineQueue() {
+    return this.offlineQueue;
+  }
+
+  logoutCurrentDevice() {
+    localStorage.removeItem(DEVICE_TOKEN_KEY);
+    this.currentDevice = null;
+    this._emit();
+  }
+
+  async loadCurrentRegistrar() {
+    const tok = this.getRegistrarToken();
+    if (!tok) {
+      this.currentDevice = null;
+      this._emit();
+      return null;
+    }
+    try {
+      this.currentDevice = await this._fetchJson('/api/registrars/me', { auth: 'registrar' });
+    } catch (err) {
+      if (err.status === 401 || err.status === 403) {
+        localStorage.removeItem(DEVICE_TOKEN_KEY);
+        this.currentDevice = null;
+      }
+    }
+    this._emit();
+    return this.currentDevice;
+  }
+
+  async activateRegistrar(registrationCode, volunteerName) {
+    const res = await this._fetchJson('/api/registrars/activate', {
+      method: 'POST',
+      body: {
+        registrationCode: (registrationCode || '').trim().toUpperCase(),
+        volunteerName: (volunteerName || '').trim(),
+      },
+    });
+    localStorage.setItem(DEVICE_TOKEN_KEY, res.deviceToken);
+    this.currentDevice = res.device;
+    this._emit();
+    return this.currentDevice;
+  }
+
+  async uploadRegistrarPhoto(dataUrl, filename = 'photo.jpg') {
+    const form = new FormData();
+    form.append('file', dataUrlToBlob(dataUrl), filename);
+    const res = await this._fetchJson('/api/media', {
+      method: 'POST',
+      body: form,
+      auth: 'registrar',
+    });
+    return res.mediaId;
+  }
+
+  async submitRegistrarPoint({ action = 'create', targetPlaceId = null, payload, localPhotos = [] }) {
+    const photoIds = [];
+    for (const ph of localPhotos) {
+      const mediaId = await this.uploadRegistrarPhoto(ph.dataUrl, ph.name || 'photo.jpg');
+      photoIds.push(mediaId);
+    }
+
+    const res = await this._fetchJson('/api/submissions/registrar', {
+      method: 'POST',
+      auth: 'registrar',
+      body: {
+        action,
+        targetPlaceId,
+        payload: {
+          ...payload,
+          photoIds,
+        },
+      },
+    });
+    await this.loadCurrentRegistrar();
+    return res;
+  }
+
   enqueueOfflineSubmission(item) {
-    const entry = {
-      id: uid('off'),
+    this.offlineQueue.unshift({
+      id: `off-${Date.now().toString(36)}`,
       queuedAt: new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }),
       ...structuredClone(item),
-    };
-    this.state.offlineQueue.unshift(entry);
-    this._save();
-    return entry;
+    });
+    this._saveOfflineQueue();
   }
 
-  /** Rejestrator: synchronizacja kolejki offline do kolejki Koordynatora */
-  syncOfflineQueue() {
-    const items = [...this.state.offlineQueue];
-    if (!items.length) return 0;
-    this.state.offlineQueue = [];
-    for (const item of items.reverse()) {
-      this.submitPoint({
-        source: 'registrar',
-        action: item.action,
-        targetPlaceId: item.targetPlaceId,
-        payload: item.payload,
-        registrarDeviceId: item.registrarDeviceId,
-        authorName: item.authorName,
-      });
-    }
-    return items.length;
-  }
+  async syncOfflineQueue() {
+    const items = [...this.offlineQueue].reverse();
+    let synced = 0;
+    const remaining = [];
 
-  /** Koordynator: zatwierdza zgłoszenie (z wyborem zdjęć zatwierdzonych pod kątem RODO) */
-  approveSubmission(submissionId, approvedPhotoIds = []) {
-    const idx = this.state.pendingSubmissions.findIndex((s) => s.id === submissionId);
-    if (idx === -1) return null;
-
-    const sub = this.state.pendingSubmissions[idx];
-    const allowedSet = new Set(approvedPhotoIds);
-    const approvedPhotos = (sub.payload.photos || [])
-      .filter((ph) => allowedSet.has(ph.id))
-      .map((ph) => ({ ...ph, approvedPublic: true }));
-
-    const nowDate = todayIso();
-    let resultPlace = null;
-
-    if (sub.action === 'update' && sub.targetPlaceId) {
-      const existing = this.state.places.find((p) => p.id === sub.targetPlaceId);
-      if (existing) {
-        const snapshot = {
-          archivedAt: nowDate,
-          verifiedAt: existing.verifiedAt,
-          name: existing.name,
-          address: existing.address,
-          category: existing.category,
-          features: structuredClone(existing.features),
-          measurements: structuredClone(existing.measurements),
-          notes: existing.notes,
-          registrarName: existing.registrarName,
-        };
-        existing.revisions = [snapshot, ...(existing.revisions || [])];
-        existing.name = sub.payload.name;
-        existing.address = sub.payload.address;
-        existing.category = sub.payload.category;
-        existing.lat = sub.payload.lat;
-        existing.lng = sub.payload.lng;
-        existing.features = structuredClone(sub.payload.features);
-        existing.measurements = structuredClone(sub.payload.measurements);
-        existing.notes = sub.payload.notes;
-        existing.status = sub.source === 'registrar' ? 'verified' : 'community';
-        existing.verifiedAt = nowDate;
-        existing.registrarDeviceId = sub.registrarDeviceId;
-        existing.registrarName = sub.authorName;
-        if (approvedPhotos.length > 0) {
-          existing.photos = [...approvedPhotos, ...(existing.photos || [])].slice(0, 6);
-        }
-        resultPlace = existing;
+    for (const item of items) {
+      try {
+        await this.submitRegistrarPoint({
+          action: item.action,
+          targetPlaceId: item.targetPlaceId,
+          payload: item.payload,
+          localPhotos: item.localPhotos || [],
+        });
+        synced += 1;
+      } catch (err) {
+        console.error('Błąd synchronizacji elementu offline:', err);
+        remaining.unshift(item);
       }
     }
 
-    if (!resultPlace) {
-      resultPlace = {
-        id: uid('place'),
-        name: sub.payload.name,
-        address: sub.payload.address,
-        category: sub.payload.category,
-        lat: sub.payload.lat,
-        lng: sub.payload.lng,
-        status: sub.source === 'registrar' ? 'verified' : 'community',
-        verifiedAt: nowDate,
-        registrarDeviceId: sub.registrarDeviceId,
-        registrarName: sub.authorName,
-        features: structuredClone(sub.payload.features),
-        measurements: structuredClone(sub.payload.measurements),
-        notes: sub.payload.notes || '',
-        photos: approvedPhotos,
-        revisions: [],
-      };
-      this.state.places.unshift(resultPlace);
-    }
+    this.offlineQueue = remaining;
+    this._saveOfflineQueue();
+    return synced;
+  }
 
-    if (sub.registrarDeviceId) {
-      const device = this.state.qrDevices.find((d) => d.id === sub.registrarDeviceId);
-      if (device) {
-        device.approvedCount = (device.approvedCount || 0) + 1;
+  // ---- Coordinator ----
+  getPendingSubmissions() {
+    return this.pendingSubmissions;
+  }
+
+  getRegistrars() {
+    return this.registrars;
+  }
+
+  getCoordinators() {
+    return this.coordinators;
+  }
+
+  getCoordinatorProfile() {
+    return this.coordinatorProfile;
+  }
+
+  getCoordinatorError() {
+    return this.coordinatorError;
+  }
+
+  clearCoordinatorState() {
+    this.coordinatorProfile = null;
+    this.coordinatorError = null;
+    this.pendingSubmissions = [];
+    this.registrars = [];
+    this.coordinators = [];
+    this._emit();
+  }
+
+  async loadCoordinatorData() {
+    this.coordinatorError = null;
+    try {
+      const profile = await this._fetchJson('/api/coordinator/me', { auth: 'coordinator' });
+      this.coordinatorProfile = profile;
+      const [subs, regs, coords] = await Promise.all([
+        this._fetchJson('/api/coordinator/submissions', { auth: 'coordinator' }),
+        this._fetchJson('/api/coordinator/registrars', { auth: 'coordinator' }),
+        this._fetchJson('/api/coordinator/coordinators', { auth: 'coordinator' }),
+      ]);
+      this.pendingSubmissions = subs || [];
+      this.registrars = regs || [];
+      this.coordinators = coords || [];
+    } catch (err) {
+      this.coordinatorProfile = null;
+      this.coordinatorError = err.message;
+      this.pendingSubmissions = [];
+      this.registrars = [];
+      this.coordinators = [];
+    }
+    this._emit();
+  }
+
+  async fetchProtectedMediaObjectUrl(mediaId) {
+    const idToken = await getCoordinatorIdToken();
+    const res = await fetch(this.getPublicMediaUrl(mediaId), {
+      headers: idToken ? { Authorization: `Bearer ${idToken}` } : {},
+    });
+    if (!res.ok) throw new Error('Nie udało się pobrać zdjęcia.');
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  }
+
+  async approveSubmission(submissionId, approvedPhotoIds = []) {
+    const published = await this._fetchJson(
+      `/api/coordinator/submissions/${encodeURIComponent(submissionId)}/approve`,
+      {
+        method: 'POST',
+        auth: 'coordinator',
+        body: { approvedPhotoIds },
       }
-    }
-
-    this.state.pendingSubmissions.splice(idx, 1);
-    this._save();
-    return resultPlace;
+    );
+    await Promise.all([this.loadPublicPlaces(), this.loadCoordinatorData()]);
+    return published;
   }
 
-  rejectSubmission(submissionId) {
-    const idx = this.state.pendingSubmissions.findIndex((s) => s.id === submissionId);
-    if (idx === -1) return;
-    this.state.pendingSubmissions.splice(idx, 1);
-    this._save();
+  async rejectSubmission(submissionId) {
+    await this._fetchJson(
+      `/api/coordinator/submissions/${encodeURIComponent(submissionId)}/reject`,
+      {
+        method: 'POST',
+        auth: 'coordinator',
+      }
+    );
+    await this.loadCoordinatorData();
   }
 
-  resetDemoData() {
-    localStorage.removeItem(STORAGE_KEY);
-    localStorage.removeItem(DEVICE_SESSION_KEY);
-    this.state = createInitialState();
-    this._save();
+  async generateRegistrationCode() {
+    const created = await this._fetchJson('/api/coordinator/registrars', {
+      method: 'POST',
+      auth: 'coordinator',
+    });
+    await this.loadCoordinatorData();
+    return created;
+  }
+
+  async revokeRegistrar(deviceId) {
+    await this._fetchJson(`/api/coordinator/registrars/${encodeURIComponent(deviceId)}/revoke`, {
+      method: 'POST',
+      auth: 'coordinator',
+    });
+    await this.loadCoordinatorData();
+  }
+
+  async addCoordinator(email, displayName = '') {
+    const created = await this._fetchJson('/api/coordinator/coordinators', {
+      method: 'POST',
+      auth: 'coordinator',
+      body: { email, displayName },
+    });
+    await this.loadCoordinatorData();
+    return created;
+  }
+
+  async removeCoordinator(coordId) {
+    await this._fetchJson(`/api/coordinator/coordinators/${encodeURIComponent(coordId)}`, {
+      method: 'DELETE',
+      auth: 'coordinator',
+    });
+    await this.loadCoordinatorData();
   }
 }
 
-export const repo = new LocalStorageRepository();
+export const repo = new ApiRepository();

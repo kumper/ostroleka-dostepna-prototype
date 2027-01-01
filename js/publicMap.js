@@ -354,7 +354,7 @@ export class PublicMapView {
       ? `${place.measurements.passageWidthCm} cm ${place.measurements.passageWidthCm >= 90 ? '(wygodne dla wózka)' : '(wąskie przejście)'}`
       : 'Nie zmierzono';
 
-    const approvedPhotos = (place.photos || []).filter((ph) => ph.approvedPublic);
+    const photoIds = place.photoIds || [];
 
     const html = `
       <div class="modal-header">
@@ -394,10 +394,10 @@ export class PublicMapView {
       </div>
 
       ${
-        approvedPhotos.length
+        photoIds.length
           ? `<h3 style="margin:14px 0 6px; font-size:0.95rem;">Zdjęcia miejsca (zweryfikowane RODO)</h3>
-             <div class="photo-grid">${approvedPhotos
-               .map((ph) => `<div class="photo-thumb"><img src="${ph.dataUrl}" alt="Zdjęcie: ${escapeHtml(place.name)}" /></div>`)
+             <div class="photo-grid">${photoIds
+               .map((pid) => `<div class="photo-thumb"><img src="${repo.getPublicMediaUrl(pid)}" alt="Zdjęcie: ${escapeHtml(place.name)}" loading="lazy" /></div>`)
                .join('')}</div>`
           : ''
       }
@@ -484,8 +484,12 @@ export class PublicMapView {
     card.querySelector('#modal-close-btn').addEventListener('click', this.closeModal);
     card.querySelector('#comm-cancel').addEventListener('click', this.closeModal);
 
-    card.querySelector('#community-form').addEventListener('submit', (e) => {
+    card.querySelector('#community-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const submitBtn = card.querySelector('button[type="submit"]');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Wysyłanie...';
+
       const features = createEmptyFeatures();
       for (const f of ACCESSIBILITY_FEATURES) {
         const checked = card.querySelector(`[name="feat-${f.id}"]`).checked;
@@ -495,28 +499,31 @@ export class PublicMapView {
       const lat = existingPlace ? existingPlace.lat : OSTROLEKA_CENTER[0] + (Math.random() - 0.5) * 0.008;
       const lng = existingPlace ? existingPlace.lng : OSTROLEKA_CENTER[1] + (Math.random() - 0.5) * 0.012;
 
-      repo.submitPoint({
-        source: 'community',
-        action: isUpdate ? 'update' : 'create',
-        targetPlaceId: existingPlace?.id || null,
-        authorName: card.querySelector('#comm-author').value.trim() || 'Mieszkaniec Ostrołęki',
-        payload: {
-          name: card.querySelector('#comm-name').value.trim(),
-          address: card.querySelector('#comm-address').value.trim(),
-          category: card.querySelector('#comm-cat').value,
-          lat: Number(lat.toFixed(5)),
-          lng: Number(lng.toFixed(5)),
-          features,
-          measurements: {
-            passageWidthCm: widthRaw ? Number(widthRaw) : null,
+      try {
+        await repo.submitCommunityPoint({
+          action: isUpdate ? 'update' : 'create',
+          targetPlaceId: existingPlace?.id || null,
+          authorName: card.querySelector('#comm-author').value.trim() || 'Mieszkaniec Ostrołęki',
+          payload: {
+            name: card.querySelector('#comm-name').value.trim(),
+            address: card.querySelector('#comm-address').value.trim(),
+            category: card.querySelector('#comm-cat').value,
+            lat: Number(lat.toFixed(5)),
+            lng: Number(lng.toFixed(5)),
+            features,
+            measurements: {
+              passageWidthCm: widthRaw ? Number(widthRaw) : null,
+            },
+            notes: card.querySelector('#comm-notes').value.trim(),
           },
-          notes: card.querySelector('#comm-notes').value.trim(),
-          photos: [],
-        },
-      });
-
-      this.closeModal();
-      this.showToast('Dziękujemy! Zgłoszenie trafiło do kolejki Koordynatora.');
+        });
+        this.closeModal();
+        this.showToast('Dziękujemy! Zgłoszenie trafiło do kolejki Koordynatora.');
+      } catch (err) {
+        this.showToast(err.message);
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Wyślij zgłoszenie do weryfikacji';
+      }
     });
   }
 }

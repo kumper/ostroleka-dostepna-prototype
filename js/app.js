@@ -1,10 +1,11 @@
 /**
- * Główny moduł startowy prototypu „Ostrołęka Dostępna”
- * Obsługuje przełączanie 3 ról, deep-linki ?qr=KOD z wydrukowanych ulotek,
- * ułatwienia WCAG (kontrast, powiększenie A/A+/A++) oraz okna modalne.
+ * Główny moduł startowy „Ostrołęka Dostępna”
+ * Obsługuje przełączanie 3 ról, deep-linki ?code=KOD z wydrukowanych ulotek QR,
+ * logowanie Google (Firebase Auth), ułatwienia WCAG oraz połączenie z FastAPI.
  */
 
 import { repo } from './repository.js';
+import { onCoordinatorAuthChange } from './firebaseAuth.js';
 import { PublicMapView } from './publicMap.js';
 import { RegistrarAppView } from './registrarApp.js';
 import { CoordinatorPanelView } from './coordinatorPanel.js';
@@ -24,9 +25,7 @@ function showToast(message) {
   el.className = 'toast';
   el.textContent = message;
   toastContainer.appendChild(el);
-  setTimeout(() => {
-    el.remove();
-  }, 3600);
+  setTimeout(() => el.remove(), 4000);
 }
 
 function openModal(html) {
@@ -56,7 +55,6 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// Initialize views
 const publicView = new PublicMapView(document.getElementById('view-public'), {
   openModal,
   closeModal,
@@ -69,10 +67,10 @@ const registrarView = new RegistrarAppView(document.getElementById('view-registr
 
 const coordinatorView = new CoordinatorPanelView(document.getElementById('view-coordinator'), {
   showToast,
-  onSimulateQrScan: (code) => {
-    registrarView.setPrefilledQr(code);
+  onSimulateScan: (code) => {
+    registrarView.setPrefilledCode(code);
     switchRole('registrar');
-    showToast(`Otwarto formularz aktywacji dla kodu QR: ${code}`);
+    showToast(`Otwarto aktywację dla kodu rejestracyjnego: ${code}`);
   },
 });
 
@@ -108,7 +106,16 @@ function updateBadgesAndViews() {
 
 repo.subscribe(updateBadgesAndViews);
 
-// WCAG Accessibility Controls (High Contrast + Font Scale)
+onCoordinatorAuthChange(async (user) => {
+  if (user) {
+    await repo.loadCoordinatorData();
+  } else {
+    repo.clearCoordinatorState();
+  }
+  if (activeRole === 'coordinator') coordinatorView.refresh();
+});
+
+// WCAG Accessibility Controls
 function loadA11y() {
   try {
     return JSON.parse(localStorage.getItem(A11Y_KEY)) || { contrast: 'normal', scale: '1' };
@@ -154,15 +161,17 @@ document.querySelectorAll('.font-btn').forEach((btn) => {
   });
 });
 
-// Check ?qr=CODE deep link from printed volunteer leaflet
+// Obsługa ?code=KOD (oraz wstecznie ?qr=KOD) z wydrukowanej ulotki QR
 const params = new URLSearchParams(window.location.search);
-const qrParam = params.get('qr');
-updateBadgesAndViews();
+const codeParam = params.get('code') || params.get('qr');
 
-if (qrParam) {
-  registrarView.setPrefilledQr(qrParam);
+repo.loadPublicPlaces();
+repo.loadCurrentRegistrar();
+
+if (codeParam) {
+  registrarView.setPrefilledCode(codeParam);
   switchRole('registrar');
-  showToast(`Zeskanowano kod QR z ulotki: ${qrParam}`);
+  showToast(`Wczytano kod rejestracyjny z linku QR: ${codeParam}`);
 } else {
   switchRole('public');
 }
