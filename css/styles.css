@@ -124,162 +124,92 @@ body {
 }
 
 /* ==========================================================================
-   Header & Navigation
+   Discreet Floating Top-Right Controls (No Top Header Bar!)
    ========================================================================== */
-.app-header {
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-  position: sticky;
-  top: 0;
-  z-index: 900;
-  box-shadow: var(--shadow-sm);
-}
-
-.header-inner {
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 10px 12px;
+.floating-top-right {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  right: 10px;
+  z-index: 1050;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 14px;
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.brand-mark {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: var(--primary);
-  color: #ffffff;
-  font-weight: 800;
-  font-size: 0.9rem;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
-
-.brand-title {
-  margin: 0;
-  font-size: 1rem;
-  line-height: 1.2;
-  font-weight: 800;
-}
-
-.brand-subtitle {
-  display: block;
-  font-size: 0.72rem;
-  color: var(--text-muted);
-}
-
-.role-switcher {
-  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   gap: 6px;
-  background: var(--surface-alt);
-  padding: 4px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  flex: 1 1 100%;
-  order: 3;
+  pointer-events: none;
 }
 
-.role-btn {
-  flex: 1;
-  min-height: 40px;
-  border: none;
-  background: transparent;
-  color: var(--text);
-  font-weight: 600;
-  font-size: 0.85rem;
-  border-radius: var(--radius-sm);
-  padding: 6px 10px;
-  cursor: pointer;
+.floating-pill {
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  transition: background 0.15s ease, color 0.15s ease;
-  position: relative;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
 }
 
-.role-btn:hover {
+.mini-icon-btn,
+.mini-a11y-btn {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+  position: relative;
+  padding: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.mini-icon-btn:hover,
+.mini-a11y-btn:hover {
   background: var(--primary-soft);
 }
 
-.role-btn.active {
+.mini-icon-btn.active,
+.mini-a11y-btn.active,
+.mini-a11y-btn[aria-pressed="true"] {
   background: var(--primary);
   color: #ffffff;
-  box-shadow: var(--shadow-sm);
 }
 
-.badge-count {
+/* On public map view, hide the redundant active Map icon so only discreet Rejestrator & Koordynator icons show */
+body[data-active-role="public"] .mini-icon-btn[data-role="public"] {
+  display: none;
+}
+
+.mini-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
   background: var(--danger);
   color: #ffffff;
-  font-size: 0.7rem;
-  font-weight: 700;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
   border-radius: 999px;
   display: inline-grid;
   place-items: center;
+  line-height: 1;
 }
 
-.a11y-controls {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  order: 2;
-}
-
-.font-size-group {
-  display: inline-flex;
-  gap: 2px;
-}
-
-.a11y-btn {
-  min-height: 36px;
-  min-width: 34px;
-  padding: 4px 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  border-radius: var(--radius-sm);
-  font-size: 0.78rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.a11y-btn.active,
-.a11y-btn[aria-pressed="true"] {
-  background: var(--primary-soft);
-  border-color: var(--primary);
-  color: var(--primary);
-}
-
-@media (min-width: 900px) {
-  .header-inner {
-    flex-wrap: nowrap;
-    padding: 10px 20px;
-  }
-  .role-switcher {
-    flex: 0 0 auto;
-    order: 2;
-  }
-  .role-btn {
-    flex: 0 0 auto;
-    padding: 8px 16px;
-  }
-  .a11y-controls {
-    order: 3;
-  }
+[data-contrast="high"] .mini-icon-btn.active,
+[data-contrast="high"] .mini-a11y-btn.active,
+[data-contrast="high"] .mini-a11y-btn[aria-pressed="true"],
+[data-contrast="high"] .floating-tab-btn.active {
+  color: #000000 !important;
+  font-weight: 800;
 }
 
 /* ==========================================================================
@@ -289,12 +219,14 @@ body {
   flex: 1;
   display: flex;
   flex-direction: column;
+  min-height: 100dvh;
 }
 
 .app-view {
   flex: 1;
   display: flex;
   flex-direction: column;
+  min-height: 100dvh;
 }
 
 .btn {
@@ -433,26 +365,54 @@ body {
 }
 
 /* ==========================================================================
-   VIEW 1: Public Map ("Ostrołęka Dostępna") — Mobile + Desktop Split
+   VIEW 1: Public Map ("Ostrołęka Dostępna") — Full-Screen Mobile + Desktop Split
    ========================================================================== */
 .public-layout {
   display: flex;
   flex-direction: column;
   flex: 1;
   position: relative;
+  height: 100dvh;
+  overflow: hidden;
 }
 
+/* Floating bottom Map <-> Lista toggle overlaid directly on the map on mobile */
 .public-mobile-tabs {
-  display: flex;
-  gap: 8px;
-  padding: 8px 12px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  position: fixed;
+  bottom: max(22px, calc(env(safe-area-inset-bottom) + 16px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
 }
 
-.public-mobile-tabs .btn {
-  flex: 1;
-  min-height: 42px;
+.floating-tab-btn {
+  min-height: 38px;
+  padding: 6px 14px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.floating-tab-btn.active {
+  background: var(--primary);
+  color: #ffffff;
 }
 
 .public-sidebar {
@@ -460,20 +420,22 @@ body {
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  padding: 12px;
+  padding: 14px 12px 92px;
   gap: 12px;
+  height: 100dvh;
+  overflow-y: auto;
 }
 
 .public-map-wrap {
   position: relative;
   flex: 1;
-  min-height: 62dvh;
+  width: 100%;
+  height: 100dvh;
 }
 
 #public-map {
   width: 100%;
   height: 100%;
-  min-height: 62dvh;
   z-index: 1;
 }
 
@@ -527,7 +489,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding-bottom: 24px;
+  padding-bottom: 16px;
 }
 
 .place-card {
@@ -610,29 +572,28 @@ body {
   gap: 8px;
 }
 
-/* Desktop split layout for Public Map */
+/* Desktop split layout for Public Map (full 100dvh, zero top bar) */
 @media (min-width: 960px) {
   .public-mobile-tabs {
     display: none;
   }
   .public-layout {
     flex-direction: row;
-    height: calc(100dvh - 64px);
+    height: 100dvh;
     overflow: hidden;
   }
   .public-sidebar {
-    width: 420px;
+    width: 400px;
     flex-shrink: 0;
     overflow-y: auto;
     padding: 16px;
+    height: 100dvh;
   }
   .public-map-wrap {
-    height: 100%;
-    min-height: 100%;
+    height: 100dvh;
   }
   #public-map {
     height: 100%;
-    min-height: 100%;
   }
 }
 
@@ -661,7 +622,7 @@ body {
   width: 100%;
   max-width: 520px;
   margin: 0 auto;
-  padding: 14px 12px 48px;
+  padding: 58px 12px 48px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -873,7 +834,7 @@ body {
   width: 100%;
   max-width: 1120px;
   margin: 0 auto;
-  padding: 16px 14px 56px;
+  padding: 58px 14px 56px;
   display: flex;
   flex-direction: column;
   gap: 16px;

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Ostrołęka Dostępna — Prototyp (NIEOGRANICZENI)</title>
-  <meta name="description" content="Ostrołęka Dostępna — prototyp mapy dostępności, aplikacji Rejestratora i panelu Koordynatora w ramach projektu społecznego NIEOGRANICZENI." />
+  <title>Ostrołęka Dostępna</title>
+  <meta name="description" content="Ostrołęka Dostępna — mapa dostępności dla osób z niepełnosprawnościami i seniorów." />
   <meta name="theme-color" content="#0f4c81" />
 
   <!-- Leaflet CSS (OpenStreetMap) -->
@@ -19,55 +19,67 @@
 <body>
   <a href="#main-content" class="skip-link">Przejdź do głównej treści</a>
 
-  <!-- Top Navigation & Accessibility Bar -->
-  <header class="app-header" role="banner">
-    <div class="header-inner">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true">OD</span>
-        <div class="brand-text">
-          <h1 class="brand-title">Ostrołęka Dostępna</h1>
-          <span class="brand-subtitle">Prototyp • Projekt NIEOGRANICZENI</span>
-        </div>
-      </div>
+  <!-- Discreet Floating Top-Right Controls (Role icons + compact WCAG controls) -->
+  <div class="floating-top-right" role="region" aria-label="Narzędzia i przełącznik trybu">
+    <nav class="floating-pill role-mini-nav" aria-label="Przełącznik aplikacji">
+      <button
+        type="button"
+        class="mini-icon-btn role-btn active"
+        data-role="public"
+        aria-pressed="true"
+        aria-label="Publiczna mapa"
+        title="Mapa publiczna"
+      >
+        <span aria-hidden="true">🗺️</span>
+      </button>
+      <button
+        type="button"
+        class="mini-icon-btn role-btn"
+        data-role="registrar"
+        aria-pressed="false"
+        aria-label="Aplikacja Rejestratora"
+        title="Rejestrator (tryb terenowy)"
+      >
+        <span aria-hidden="true">📍</span>
+      </button>
+      <button
+        type="button"
+        class="mini-icon-btn role-btn"
+        data-role="coordinator"
+        aria-pressed="false"
+        aria-label="Panel Koordynatora"
+        title="Panel Koordynatora"
+      >
+        <span aria-hidden="true">🛡️</span>
+        <span id="pending-badge" class="mini-badge hidden" aria-label="Oczekujące zgłoszenia">0</span>
+      </button>
+    </nav>
 
-      <nav class="role-switcher" aria-label="Wybór modułu aplikacji">
-        <button type="button" class="role-btn active" data-role="public" aria-pressed="true">
-          <span class="role-icon" aria-hidden="true">🗺️</span>
-          <span>Mapa</span>
-        </button>
-        <button type="button" class="role-btn" data-role="registrar" aria-pressed="false">
-          <span class="role-icon" aria-hidden="true">📍</span>
-          <span>Rejestrator</span>
-        </button>
-        <button type="button" class="role-btn" data-role="coordinator" aria-pressed="false">
-          <span class="role-icon" aria-hidden="true">🛡️</span>
-          <span>Koordynator</span>
-          <span id="pending-badge" class="badge-count hidden" aria-label="Liczba oczekujących zgłoszeń">0</span>
-        </button>
-      </nav>
-
-      <div class="a11y-controls" role="region" aria-label="Ułatwienia dostępności">
-        <button
-          type="button"
-          id="btn-contrast"
-          class="a11y-btn"
-          aria-pressed="false"
-          title="Przełącz wysoki kontrast"
-        >
-          ◐ Kontrast
-        </button>
-        <div class="font-size-group" role="group" aria-label="Wielkość czcionki">
-          <button type="button" class="a11y-btn font-btn active" data-scale="1" aria-pressed="true" title="Domyślna czcionka">A</button>
-          <button type="button" class="a11y-btn font-btn" data-scale="1.15" aria-pressed="false" title="Powiększona czcionka">A+</button>
-          <button type="button" class="a11y-btn font-btn" data-scale="1.3" aria-pressed="false" title="Duża czcionka">A++</button>
-        </div>
-      </div>
+    <div class="floating-pill a11y-mini-bar" role="group" aria-label="Ułatwienia dostępności">
+      <button
+        type="button"
+        id="btn-contrast"
+        class="mini-a11y-btn"
+        aria-pressed="false"
+        aria-label="Przełącz wysoki kontrast"
+        title="Wysoki kontrast"
+      >
+        ◐
+      </button>
+      <button
+        type="button"
+        id="btn-font-cycle"
+        class="mini-a11y-btn"
+        aria-label="Zmień wielkość czcionki"
+        title="Wielkość czcionki (A / A+ / A++)"
+      >
+        A
+      </button>
     </div>
-  </header>
+  </div>
 
-  <!-- Main Workspace -->
+  <!-- Main Full-Viewport Workspace -->
   <main id="main-content" class="app-main" tabindex="-1">
-    <!-- Dynamic views injected here -->
     <section id="view-public" class="app-view" aria-label="Publiczna mapa dostępności Ostrołęki"></section>
     <section id="view-registrar" class="app-view hidden" aria-label="Aplikacja Rejestratora w terenie"></section>
     <section id="view-coordinator" class="app-view hidden" aria-label="Panel Koordynatora"></section>
@@ -92,7 +104,7 @@
     ekreator.com.pl
   </a>
 
-  <!-- Leaflet JS & QRCode generator (loaded from CDN for zero-build static GitHub Pages) -->
+  <!-- Leaflet JS & QRCode generator -->
   <script
     src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="

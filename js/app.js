@@ -76,6 +76,7 @@ const coordinatorView = new CoordinatorPanelView(document.getElementById('view-c
 
 function switchRole(role) {
   activeRole = role;
+  document.body.dataset.activeRole = role;
   document.querySelectorAll('.role-btn').forEach((btn) => {
     const isCurrent = btn.dataset.role === role;
     btn.classList.toggle('active', isCurrent);
@@ -115,7 +116,13 @@ onCoordinatorAuthChange(async (user) => {
   if (activeRole === 'coordinator') coordinatorView.refresh();
 });
 
-// WCAG Accessibility Controls
+// WCAG Accessibility Controls (compact floating pills)
+const FONT_SCALES = [
+  { value: '1', label: 'A' },
+  { value: '1.15', label: 'A+' },
+  { value: '1.3', label: 'A++' },
+];
+
 function loadA11y() {
   try {
     return JSON.parse(localStorage.getItem(A11Y_KEY)) || { contrast: 'normal', scale: '1' };
@@ -133,11 +140,10 @@ function applyA11y(prefs) {
   contrastBtn.setAttribute('aria-pressed', String(isHigh));
   contrastBtn.classList.toggle('active', isHigh);
 
-  document.querySelectorAll('.font-btn').forEach((btn) => {
-    const active = btn.dataset.scale === prefs.scale;
-    btn.classList.toggle('active', active);
-    btn.setAttribute('aria-pressed', String(active));
-  });
+  const fontBtn = document.getElementById('btn-font-cycle');
+  const current = FONT_SCALES.find((s) => s.value === prefs.scale) || FONT_SCALES[0];
+  fontBtn.textContent = current.label;
+  fontBtn.classList.toggle('active', prefs.scale !== '1');
 
   try {
     localStorage.setItem(A11Y_KEY, JSON.stringify(prefs));
@@ -154,11 +160,11 @@ document.getElementById('btn-contrast').addEventListener('click', () => {
   applyA11y(a11yPrefs);
 });
 
-document.querySelectorAll('.font-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    a11yPrefs.scale = btn.dataset.scale;
-    applyA11y(a11yPrefs);
-  });
+document.getElementById('btn-font-cycle').addEventListener('click', () => {
+  const idx = FONT_SCALES.findIndex((s) => s.value === a11yPrefs.scale);
+  const next = FONT_SCALES[(idx + 1) % FONT_SCALES.length];
+  a11yPrefs.scale = next.value;
+  applyA11y(a11yPrefs);
 });
 
 // Obsługa ?code=KOD (oraz wstecznie ?qr=KOD) z wydrukowanej ulotki QR

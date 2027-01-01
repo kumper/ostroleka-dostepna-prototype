@@ -49,16 +49,16 @@ export class PublicMapView {
     this.container.innerHTML = `
       <div class="public-layout">
         <div class="public-mobile-tabs" role="tablist" aria-label="Przełącznik widoku mapa lub lista">
-          <button type="button" class="btn btn-primary" data-mobile-tab="map" role="tab" aria-selected="true">
+          <button type="button" class="floating-tab-btn active" data-mobile-tab="map" role="tab" aria-selected="true">
             🗺️ Mapa
           </button>
-          <button type="button" class="btn btn-ghost" data-mobile-tab="list" role="tab" aria-selected="false">
-            📋 Lista i filtry (WCAG)
+          <button type="button" class="floating-tab-btn" data-mobile-tab="list" role="tab" aria-selected="false">
+            📋 Lista i filtry
           </button>
         </div>
 
         <aside class="public-sidebar" id="public-sidebar" aria-label="Filtry i lista dostępnych miejsc">
-          <div class="field" style="margin-bottom: 0;">
+          <div class="field" style="margin-bottom: 0; padding-right: 76px;">
             <label for="public-search" class="sr-only">Szukaj miejsca lub ulicy w Ostrołęce</label>
             <input
               id="public-search"
@@ -141,8 +141,7 @@ export class PublicMapView {
 
     this.container.querySelectorAll('[data-mobile-tab]').forEach((btn) => {
       const active = btn.dataset.mobileTab === this.mobileTab;
-      btn.classList.toggle('btn-primary', active);
-      btn.classList.toggle('btn-ghost', !active);
+      btn.classList.toggle('active', active);
       btn.setAttribute('aria-selected', String(active));
     });
 
