@@ -5,7 +5,7 @@
 
 import { repo } from './repository.js';
 import { onCoordinatorAuthChange } from './firebaseAuth.js';
-import { CoordinatorPanelView } from './coordinatorPanel.js';
+import { CoordinatorPanelView } from './coordinatorPanel.js?v=7';
 import { buildRegistrationUrl } from './qr.js';
 import { initAccessibilityControls, showToast } from './shared.js';
 
