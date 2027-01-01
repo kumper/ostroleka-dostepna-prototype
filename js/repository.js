@@ -4,11 +4,15 @@
  */
 
 import { API_BASE_URL } from './config.js';
-import { getCoordinatorIdToken } from './firebaseAuth.js';
 import { INITIAL_PLACES } from './seedData.js';
 
 const DEVICE_TOKEN_KEY = 'ostroleka_dostepna_registrar_token_v2';
 const OFFLINE_QUEUE_KEY = 'ostroleka_dostepna_offline_queue_v2';
+
+async function getCoordinatorTokenLazy() {
+  const mod = await import('./firebaseAuth.js');
+  return mod.getCoordinatorIdToken();
+}
 
 function dataUrlToBlob(dataUrl) {
   const [header, b64] = dataUrl.split(',');
@@ -77,7 +81,7 @@ class ApiRepository {
       if (!tok) throw new Error('Urządzenie Rejestratora nie jest aktywowane.');
       headers['X-Registrar-Token'] = tok;
     } else if (auth === 'coordinator') {
-      const idToken = await getCoordinatorIdToken();
+      const idToken = await getCoordinatorTokenLazy();
       if (!idToken) throw new Error('Wymagane logowanie kontem Google.');
       headers.Authorization = `Bearer ${idToken}`;
     }
@@ -320,7 +324,7 @@ class ApiRepository {
   }
 
   async fetchProtectedMediaObjectUrl(mediaId) {
-    const idToken = await getCoordinatorIdToken();
+    const idToken = await getCoordinatorTokenLazy();
     const res = await fetch(this.getPublicMediaUrl(mediaId), {
       headers: idToken ? { Authorization: `Bearer ${idToken}` } : {},
     });
