@@ -3,9 +3,9 @@
  * Chroniony logowaniem Google (Firebase Auth).
  */
 
-import { repo } from './repository.js';
+import { repo } from './repository.js?v=10';
 import { onCoordinatorAuthChange } from './firebaseAuth.js';
-import { CoordinatorPanelView } from './coordinatorPanel.js?v=9';
+import { CoordinatorPanelView } from './coordinatorPanel.js?v=10';
 import { buildRegistrationUrl } from './qr.js';
 import { initAccessibilityControls, showToast } from './shared.js';
 

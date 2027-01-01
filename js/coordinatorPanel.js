@@ -11,7 +11,7 @@ import {
   ACCESSIBILITY_FEATURES,
   formatFeatureValue,
 } from './schema.js';
-import { repo } from './repository.js';
+import { repo } from './repository.js?v=10';
 import { buildRegistrationUrl, renderQrSvg } from './qr.js';
 import {
   getCurrentFirebaseUser,

@@ -13,7 +13,7 @@ import {
   createEmptyFeatures,
   formatFeatureValue,
 } from './schema.js';
-import { repo } from './repository.js';
+import { repo } from './repository.js?v=10';
 
 function escapeHtml(str) {
   return String(str ?? '')

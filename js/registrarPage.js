@@ -3,8 +3,8 @@
  * Otwierana przez wolontariuszy po zeskanowaniu kodu QR z ulotki (?code=<registration_code>).
  */
 
-import { repo } from './repository.js';
-import { RegistrarAppView } from './registrarApp.js?v=9';
+import { repo } from './repository.js?v=10';
+import { RegistrarAppView } from './registrarApp.js?v=10';
 import { initAccessibilityControls, showToast } from './shared.js';
 
 initAccessibilityControls();
