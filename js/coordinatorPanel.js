@@ -481,7 +481,7 @@ export class CoordinatorPanelView {
           <div class="leaflet-sheet">
             <div class="leaflet-header">
               <span class="leaflet-badge">Ostrołęka Dostępna • Wolontariat</span>
-              <span class="leaflet-project">Projekt społeczny „Dalej Niż Możliwe”</span>
+              <span class="leaflet-project">Projekt społeczny „Więcej niż możliwe”</span>
             </div>
 
             <h1 class="leaflet-title">Witaj, Wolontariuszu!</h1>
@@ -530,7 +530,7 @@ export class CoordinatorPanelView {
 
   _buildInviteMessage(registrationCode, url) {
     return (
-      `Witaj Wolontariuszu! Dziękujemy, że jesteś z nami w projekcie „Ostrołęka Dostępna” (Dalej Niż Możliwe).\n\n` +
+      `Witaj Wolontariuszu! Dziękujemy, że jesteś z nami w projekcie „Ostrołęka Dostępna” (Więcej niż możliwe).\n\n` +
       `Kliknij ten link na swoim telefonie, aby aktywować aplikację Rejestratora:\n${url}\n\n` +
       `Twój indywidualny kod rejestracyjny: ${registrationCode}`
     );
