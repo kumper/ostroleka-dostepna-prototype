@@ -188,12 +188,14 @@ class ApiRepository {
     return this.currentDevice;
   }
 
-  async activateRegistrar(registrationCode, volunteerName) {
+  async activateRegistrar(registrationCode, volunteerName, consentAccepted = false, clientInfo = null) {
     const res = await this._fetchJson('/api/registrars/activate', {
       method: 'POST',
       body: {
         registrationCode: (registrationCode || '').trim().toUpperCase(),
         volunteerName: (volunteerName || '').trim(),
+        consentAccepted: Boolean(consentAccepted),
+        clientInfo,
       },
     });
     localStorage.setItem(DEVICE_TOKEN_KEY, res.deviceToken);

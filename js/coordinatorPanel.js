@@ -373,6 +373,42 @@ export class CoordinatorPanelView {
               revoked: '<span class="status-pill status-revoked">✕ Unieważniony</span>',
             };
 
+            const di = d.deviceInfo || {};
+            const hasTech = Boolean(di.osName || di.browserName || di.registeredIp || di.lastSeenAt);
+            const deviceIcon = di.deviceType === 'tablet' ? '📲' : di.deviceType === 'desktop' ? '💻' : '📱';
+            const lastSeenFmt = di.lastSeenAt
+              ? new Date(di.lastSeenAt).toLocaleString('pl-PL', {
+                  day: '2-digit',
+                  month: '2-digit',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
+              : '—';
+            const consentFmt = di.consentAcceptedAt
+              ? new Date(di.consentAcceptedAt).toLocaleString('pl-PL', {
+                  year: 'numeric',
+                  month: '2-digit',
+                  day: '2-digit',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
+              : '—';
+
+            const techHtml = hasTech
+              ? `<div style="font-size:0.8rem; color:var(--text-muted); background:var(--surface-alt); border:1px solid var(--border); border-radius:8px; padding:8px 10px;">
+                   <div>${deviceIcon} <strong>${escapeHtml(di.osName || 'Nieznany OS')}</strong> • ${escapeHtml(di.browserName || 'Nieznana przeglądarka')} • IP: <code>${escapeHtml(di.lastIp || di.registeredIp || '—')}</code> • ostatnio: <strong>${escapeHtml(lastSeenFmt)}</strong></div>
+                   <details style="margin-top:6px;">
+                     <summary style="cursor:pointer; font-weight:700; color:var(--primary);">🔍 Szczegóły techniczne</summary>
+                     <div style="margin-top:6px; display:grid; gap:3px; font-size:0.78rem; word-break:break-word;">
+                       <div><strong>IP rejestracji:</strong> <code>${escapeHtml(di.registeredIp || '—')}</code> | <strong>Ostatnie IP:</strong> <code>${escapeHtml(di.lastIp || '—')}</code></div>
+                       <div><strong>Ekran:</strong> ${escapeHtml(di.screen || '—')} | <strong>Język:</strong> ${escapeHtml(di.language || '—')} | <strong>Strefa:</strong> ${escapeHtml(di.timezone || '—')}</div>
+                       <div><strong>GPS:</strong> ${di.hasGeolocation === true ? 'Tak' : di.hasGeolocation === false ? 'Nie' : '—'} | <strong>PWA:</strong> ${di.isStandalonePwa === true ? 'Tak' : di.isStandalonePwa === false ? 'Nie' : '—'} | <strong>Zgoda RODO:</strong> ${escapeHtml(consentFmt)}</div>
+                       <div><strong>User-Agent:</strong> <span style="opacity:0.85;">${escapeHtml(di.userAgent || '—')}</span></div>
+                     </div>
+                   </details>
+                 </div>`
+              : '';
+
             return `
               <article class="card qr-card">
                 <div class="qr-card-top">
@@ -387,6 +423,8 @@ export class CoordinatorPanelView {
                     </div>
                   </div>
                 </div>
+
+                ${techHtml}
 
                 <div style="display:flex; flex-wrap:wrap; gap:6px;">
                   ${

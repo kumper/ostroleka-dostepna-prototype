@@ -146,6 +146,28 @@ export class RegistrarAppView {
               <span class="field-hint">Koordynator zobaczy ten podpis przy Twoim wkładzie w mapę.</span>
             </div>
 
+            <div class="card" style="background:var(--surface-alt); padding:12px; margin-bottom:14px; font-size:0.84rem;">
+              <strong style="display:block; margin-bottom:6px;">ℹ️ Informacja o danych urządzenia (RODO)</strong>
+              <p style="margin:0 0 6px;">
+                Na potrzeby działania aplikacji, bezpieczeństwa i pomocy technicznej w projekcie
+                <strong>„Ostrołęka Dostępna” („Więcej niż możliwe”)</strong> zapisujemy: Twój podpis,
+                adres IP, podstawowe dane techniczne urządzenia (system, przeglądarka, rozdzielczość ekranu, obsługa GPS)
+                oraz czas ostatniej aktywności.
+              </p>
+              <p style="margin:0 0 10px; color:var(--text-muted);">
+                Dane widzi wyłącznie koordynator projektu; zostaną usunięte po zakończeniu projektu lub na Twoją prośbę.
+              </p>
+              <label style="display:flex; align-items:flex-start; gap:10px; cursor:pointer; font-weight:600; font-size:0.86rem;">
+                <input
+                  type="checkbox"
+                  id="rodo-consent-checkbox"
+                  required
+                  style="width:20px; height:20px; margin-top:2px; flex-shrink:0;"
+                />
+                <span>Zapoznałem(-am) się z powyższą informacją i wyrażam zgodę na zapisanie danych technicznych urządzenia oraz adresu IP na potrzeby projektu „Ostrołęka Dostępna”. *</span>
+              </label>
+            </div>
+
             <button type="submit" id="btn-activate-submit" class="btn btn-primary btn-lg">
               ✅ Aktywuj telefon jako Rejestrator
             </button>
@@ -159,10 +181,27 @@ export class RegistrarAppView {
       const btn = this.container.querySelector('#btn-activate-submit');
       const code = this.container.querySelector('#reg-code-input').value;
       const name = this.container.querySelector('#volunteer-name-input').value;
+      const consentAccepted = this.container.querySelector('#rodo-consent-checkbox').checked;
+      if (!consentAccepted) {
+        this.showToast('Zaznacz zgodę RODO przed aktywacją urządzenia.');
+        return;
+      }
+
+      const dpr = Math.round((window.devicePixelRatio || 1) * 10) / 10;
+      const clientInfo = {
+        screen: `${window.screen?.width || 0}×${window.screen?.height || 0} @${dpr}x`,
+        language: navigator.language || '',
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || '',
+        hasGeolocation: 'geolocation' in navigator,
+        isStandalonePwa: Boolean(
+          window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone
+        ),
+      };
+
       btn.disabled = true;
       btn.textContent = 'Aktywowanie...';
       try {
-        const activated = await repo.activateRegistrar(code, name);
+        const activated = await repo.activateRegistrar(code, name, consentAccepted, clientInfo);
         this.prefilledCode = '';
         this.step = 1;
         this.showToast(`Witaj, ${activated.volunteerName}! Telefon jest aktywny.`);

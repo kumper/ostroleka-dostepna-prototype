@@ -4,7 +4,7 @@
  */
 
 import { repo } from './repository.js';
-import { RegistrarAppView } from './registrarApp.js';
+import { RegistrarAppView } from './registrarApp.js?v=9';
 import { initAccessibilityControls, showToast } from './shared.js';
 
 initAccessibilityControls();
