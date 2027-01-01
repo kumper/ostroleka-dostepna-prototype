@@ -565,8 +565,8 @@ export class CoordinatorPanelView {
         </div>
       </div>
 
-      <div class="card">
-        <h2 style="margin:0 0 6px; font-size:1.05rem;">Historia aktualizacji punktów (PostgreSQL)</h2>
+      <div class="card" style="margin-bottom:14px;">
+        <h2 style="margin:0 0 6px; font-size:1.05rem;">Historia aktualizacji punktów</h2>
         ${
           placesWithHistory.length
             ? placesWithHistory
@@ -587,6 +587,18 @@ export class CoordinatorPanelView {
             : '<p class="field-hint" style="margin:0;">Brak archiwalnych wersji — pojawią się tutaj po zatwierdzeniu pierwszej aktualizacji punktu.</p>'
         }
       </div>
+
+      ${
+        repo.getCoordinatorProfile()?.isPrimaryAdmin
+          ? `<div class="card" style="border-color: var(--danger);">
+               <h2 style="margin:0 0 6px; font-size:1.05rem; color: var(--danger);">🧹 Czyszczenie środowiska testowego</h2>
+               <p class="field-hint" style="margin:0 0 12px;">
+                 Trwale usuwa wszystkie kody rejestracyjne (QR), zarejestrowane urządzenia, zgłoszenia, zdjęcia oraz historię zmian, a na mapie zostawia wyłącznie <strong>5 oryginalnych punktów startowych Ostrołęki</strong>. Lista koordynatorów pozostaje bez zmian.
+               </p>
+               <button type="button" id="btn-reset-env" class="btn btn-danger">🧹 Wyczyść środowisko do 5 punktów</button>
+             </div>`
+          : ''
+      }
     `;
 
     body.querySelector('#add-coord-form').addEventListener('submit', async (e) => {
@@ -613,5 +625,26 @@ export class CoordinatorPanelView {
         }
       });
     });
+
+    const resetBtn = body.querySelector('#btn-reset-env');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', async () => {
+        const confirmed = window.confirm(
+          'Czy na pewno chcesz wyczyścić środowisko?\n\nUsunięte zostaną wszystkie kody QR, urządzenia Rejestratorów, zgłoszenia i zdjęcia, a na mapie zostanie dokładnie 5 punktów startowych Ostrołęki.'
+        );
+        if (!confirmed) return;
+        resetBtn.disabled = true;
+        resetBtn.textContent = 'Czyszczenie...';
+        try {
+          await repo.resetDemoEnvironment();
+          this.showToast('Środowisko wyczyszczone! Zostało dokładnie 5 punktów startowych Ostrołęki.');
+          this.render();
+        } catch (err) {
+          this.showToast(err.message);
+          resetBtn.disabled = false;
+          resetBtn.textContent = '🧹 Wyczyść środowisko do 5 punktów';
+        }
+      });
+    }
   }
 }

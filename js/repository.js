@@ -391,6 +391,15 @@ class ApiRepository {
     });
     await this.loadCoordinatorData();
   }
+
+  async resetDemoEnvironment() {
+    const res = await this._fetchJson('/api/coordinator/reset-demo', {
+      method: 'POST',
+      auth: 'coordinator',
+    });
+    await Promise.all([this.loadPublicPlaces(), this.loadCoordinatorData()]);
+    return res;
+  }
 }
 
 export const repo = new ApiRepository();
