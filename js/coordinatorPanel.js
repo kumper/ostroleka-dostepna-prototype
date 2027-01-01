@@ -389,10 +389,16 @@ export class CoordinatorPanelView {
                 </div>
 
                 <div style="display:flex; flex-wrap:wrap; gap:6px;">
-                  <button type="button" class="btn btn-sm btn-ghost" data-print-reg="${d.id}">🖨️ Drukuj ulotkę</button>
+                  ${
+                    d.status !== 'revoked'
+                      ? `<button type="button" class="btn btn-sm btn-primary" data-share-reg="${d.id}">📤 Udostępnij</button>
+                         <a class="btn btn-sm btn-success" href="https://wa.me/?text=${encodeURIComponent(this._buildInviteMessage(d.registrationCode, url))}" target="_blank" rel="noopener noreferrer">💬 WhatsApp</a>`
+                      : ''
+                  }
+                  <button type="button" class="btn btn-sm btn-ghost" data-print-reg="${d.id}">🖨️ Drukuj / PDF</button>
                   ${
                     d.status === 'unused'
-                      ? `<button type="button" class="btn btn-sm btn-primary" data-test-reg="${d.registrationCode}">📱 Symuluj skan</button>`
+                      ? `<button type="button" class="btn btn-sm btn-ghost" data-test-reg="${d.registrationCode}">📱 Otwórz link</button>`
                       : ''
                   }
                   ${
@@ -418,6 +424,35 @@ export class CoordinatorPanelView {
       }
     });
 
+    body.querySelectorAll('[data-share-reg]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const dev = repo.getRegistrars().find((d) => d.id === btn.dataset.shareReg);
+        if (!dev) return;
+        const url = buildRegistrationUrl(dev.registrationCode);
+        const text = this._buildInviteMessage(dev.registrationCode, url);
+
+        if (navigator.share) {
+          try {
+            await navigator.share({
+              title: 'Zaproszenie dla Wolontariusza — Ostrołęka Dostępna',
+              text,
+              url,
+            });
+            return;
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+          }
+        }
+
+        try {
+          await navigator.clipboard.writeText(text);
+          this.showToast('Skopiowano zaproszenie z linkiem do schowka!');
+        } catch {
+          window.prompt('Skopiuj zaproszenie i wyślij wolontariuszowi:', text);
+        }
+      });
+    });
+
     body.querySelectorAll('[data-test-reg]').forEach((btn) => {
       btn.addEventListener('click', () => this.onSimulateScan(btn.dataset.testReg));
     });
@@ -439,24 +474,66 @@ export class CoordinatorPanelView {
         const dev = repo.getRegistrars().find((d) => d.id === btn.dataset.printReg);
         if (!dev) return;
         const url = buildRegistrationUrl(dev.registrationCode);
-        const host = this.container.querySelector('#print-leaflet-host');
-        host.innerHTML = `
-          <div class="print-leaflet-box">
-            <h2 style="margin:0 0 6px;">Ostrołęka Dostępna</h2>
-            <p style="margin:0 0 12px; font-size:14px;">Ulotka aktywacyjna Rejestratora • Projekt NIEOGRANICZENI</p>
-            <div class="print-leaflet-qr">${renderQrSvg(url)}</div>
-            <p style="font-size:18px; font-weight:800; margin:8px 0;">${escapeHtml(dev.registrationCode)}</p>
-            <p style="font-size:13px; margin:8px 0 0;">
-              1. Zeskanuj kod QR aparatem w telefonie.<br/>
-              2. Otworzy się strona z już wpisanym kodem — podaj swoje imię lub nazwę zespołu.<br/>
-              3. Rejestruj punkty dostępności w Ostrołęce!
+        const portal = document.getElementById('print-leaflet-portal');
+        if (!portal) return;
+
+        portal.innerHTML = `
+          <div class="leaflet-sheet">
+            <div class="leaflet-header">
+              <span class="leaflet-badge">Ostrołęka Dostępna • Wolontariat</span>
+              <span class="leaflet-project">Projekt społeczny NIEOGRANICZENI</span>
+            </div>
+
+            <h1 class="leaflet-title">Witaj, Wolontariuszu!</h1>
+            <p class="leaflet-lead">
+              Dziękujemy, że jesteś z nami i wspólnie tworzysz mapę dostępności Ostrołęki.
+              Twoje obserwacje w terenie pomogą osobom z niepełnosprawnościami i seniorom
+              łatwiej oraz bezpieczniej poruszać się po naszym mieście.
             </p>
-            <p style="font-size:10px; color:#555; margin-top:18px;">ekreator.com.pl</p>
+
+            <div class="leaflet-main-grid">
+              <div class="leaflet-qr-wrap">
+                <div class="leaflet-qr-svg">${renderQrSvg(url)}</div>
+                <p class="leaflet-code-label">Twój indywidualny kod</p>
+                <p class="leaflet-code-value">${escapeHtml(dev.registrationCode)}</p>
+              </div>
+
+              <div>
+                <h2 class="leaflet-steps-title">Jak zacząć w 3 prostych krokach?</h2>
+                <ol class="leaflet-steps">
+                  <li>
+                    <span class="leaflet-step-num">1</span>
+                    <span><strong>Zeskanuj kod QR</strong> aparatem w telefonie — otworzy się strona Rejestratora z już wpisanym Twoim kodem.</span>
+                  </li>
+                  <li>
+                    <span class="leaflet-step-num">2</span>
+                    <span><strong>Wpisz swoje imię lub nazwę zespołu</strong> i kliknij „Aktywuj telefon” (bez zakładania konta i haseł).</span>
+                  </li>
+                  <li>
+                    <span class="leaflet-step-num">3</span>
+                    <span><strong>Rejestruj miejsca i bariery</strong> podczas spaceru — aplikacja działa także bez internetu (tryb Offline).</span>
+                  </li>
+                </ol>
+              </div>
+            </div>
+
+            <div class="leaflet-url-box">
+              <span><strong>Link bezpośredni:</strong> ${escapeHtml(url)}</span>
+              <span class="leaflet-credit">ekreator.com.pl</span>
+            </div>
           </div>
         `;
         window.print();
       });
     });
+  }
+
+  _buildInviteMessage(registrationCode, url) {
+    return (
+      `Witaj Wolontariuszu! Dziękujemy, że jesteś z nami w projekcie „Ostrołęka Dostępna” (NIEOGRANICZENI).\n\n` +
+      `Kliknij ten link na swoim telefonie, aby aktywować aplikację Rejestratora:\n${url}\n\n` +
+      `Twój indywidualny kod rejestracyjny: ${registrationCode}`
+    );
   }
 
   _renderCoordinatorsAndHistoryTab(body, coordinators, places) {
